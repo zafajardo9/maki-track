@@ -12,7 +12,7 @@ const { version: packageVersion } = require("../package.json") as {
 
 export function createMcpServer(): McpServer {
   const baseUrl = normalizeBaseUrl(
-    process.env.MAKI_API_URL || "http://localhost:1337",
+    process.env.MAKI_API_URL || "https://maki.buildvault.live",
   );
   const clientId = process.env.MAKI_MCP_CLIENT_ID || "maki-mcp";
   const apiKey = process.env.MAKI_API_KEY || undefined;

@@ -9,7 +9,7 @@ It runs over stdio, signs in with Maki's device flow, and then calls the Maki AP
 ## Prerequisites
 
 - Node.js 24+
-- A running Maki API (for example `http://localhost:1337`) and web app (for device approval UI).
+- A Maki account on `https://maki.buildvault.live`, or a running self-hosted Maki API and web app (for device approval UI).
 
 Maki allows `maki-cli` and `maki-mcp` by default, so you usually do not need extra server configuration.
 
@@ -23,7 +23,7 @@ DEVICE_AUTH_CLIENT_IDS=maki-cli,maki-mcp,your-client-id
 
 | Variable | Description |
 |----------|-------------|
-| `MAKI_API_URL` | Maki API origin (default `http://localhost:1337`). Do not include `/api`. |
+| `MAKI_API_URL` | Maki API origin (default `https://maki.buildvault.live`; use `http://localhost:1337` for local development). Do not include `/api`. |
 | `MAKI_MCP_CLIENT_ID` | Device-flow client id (default `maki-mcp`). Must match `DEVICE_AUTH_CLIENT_IDS` on the server. |
 | `MAKI_API_KEY` | **Optional.** A Maki API key (create one under Settings → Account → Developer). When set, the server authenticates with it as a Bearer token and skips the interactive device flow. Use this for headless/Docker setups. |
 
