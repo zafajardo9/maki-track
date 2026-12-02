@@ -385,7 +385,7 @@ export function registerMcpTools(
         priority: prioritySchema.optional(),
         assigneeId: optionalNonEmptyString,
         page: z.number().int().positive().optional(),
-        limit: z.number().int().positive().optional(),
+        limit: z.number().int().min(1).max(200).optional(),
         sortBy: z
           .enum([
             "createdAt",
@@ -508,14 +508,13 @@ export function registerMcpTools(
     "update_task",
     {
       description:
-        "Update a task (fetches current task, merges fields, then full update).",
+        "Update a task's fields. Only provided fields change; pass null to clear description, startDate, dueDate, or userId. Use move_task to move a task to another project.",
       inputSchema: z.object({
         taskId: nonEmptyString,
         title: optionalNonEmptyString,
         description: z.string().nullable().optional(),
         status: optionalNonEmptyString,
         priority: prioritySchema.optional(),
-        projectId: optionalNonEmptyString,
         position: z.number().optional(),
         startDate: nullableOptionalIsoDateTimeSchema,
         dueDate: nullableOptionalIsoDateTimeSchema,

@@ -49,6 +49,48 @@ describe("registerTools", () => {
     );
   });
 
+  it("registers the project tag tools", async () => {
+    const { server, tools } = createServerMock();
+    const client = { json: vi.fn().mockResolvedValue({ id: "tag-1" }) };
+    registerTools(server as never, { client: client as never });
+
+    for (const name of [
+      "list_project_tags",
+      "create_tag",
+      "attach_tag_to_task",
+      "detach_tag_from_task",
+      "delete_tag",
+    ]) {
+      expect(tools.has(name)).toBe(true);
+    }
+
+    await tools
+      .get("attach_tag_to_task")
+      ?.handler({ tagId: "tag 1", taskId: "task-1" });
+    expect(client.json).toHaveBeenCalledWith("/api/tag/tag%201/task", {
+      method: "PUT",
+      body: JSON.stringify({ taskId: "task-1" }),
+    });
+  });
+
+  it("does not let update_task change the project", () => {
+    const { server, tools } = createServerMock();
+    registerTools(server as never, { client: { json: vi.fn() } as never });
+
+    const parsed = tools
+      .get("update_task")
+      ?.config.inputSchema?.parse({ taskId: "t1", projectId: "other" });
+    expect(parsed).toEqual({ taskId: "t1" });
+  });
+
+  it("caps list_tasks limit at the API maximum", () => {
+    const { server, tools } = createServerMock();
+    registerTools(server as never, { client: { json: vi.fn() } as never });
+
+    const schema = tools.get("list_tasks")?.config.inputSchema;
+    expect(() => schema?.parse({ projectId: "p1", limit: 201 })).toThrow();
+  });
+
   it("accepts explicit placement and fills missing task fields", async () => {
     const { server, tools } = createServerMock();
     const client = { json: vi.fn().mockResolvedValue({ id: "task-1" }) };

@@ -205,7 +205,7 @@ export function registerTools(
     priority: prioritySchema.optional(),
     assigneeId: optionalNonEmptyString,
     page: z.number().int().positive().optional(),
-    limit: z.number().int().positive().optional(),
+    limit: z.number().int().min(1).max(200).optional(),
     sortBy: z
       .enum(["createdAt", "priority", "dueDate", "position", "title", "number"])
       .optional(),
@@ -328,7 +328,6 @@ export function registerTools(
     description: z.string().nullable().optional(),
     status: optionalNonEmptyString,
     priority: prioritySchema.optional(),
-    projectId: optionalNonEmptyString,
     position: z.number().optional(),
     startDate: nullableOptionalIsoDateTimeSchema,
     dueDate: nullableOptionalIsoDateTimeSchema,
@@ -339,7 +338,7 @@ export function registerTools(
     "update_task",
     {
       description:
-        "Update a task (fetches current task, merges fields, then full update).",
+        "Update a task's fields. Only provided fields change; pass null to clear description, startDate, dueDate, or userId. Use move_task to move a task to another project.",
       inputSchema: updateTaskSchema,
     },
     async (args) => {
@@ -533,6 +532,93 @@ export function registerTools(
     async (args) =>
       run(() =>
         client.json(`/api/label/${encodeURIComponent(args.labelId)}/task`, {
+          method: "DELETE",
+        }),
+      ),
+  );
+
+  server.registerTool(
+    "list_project_tags",
+    {
+      description:
+        "List tags defined in a project. Tags are project-scoped labels: they behave like workspace labels but belong to one project and never sync to GitHub or Gitea.",
+      inputSchema: z.object({ projectId: nonEmptyString }),
+    },
+    async (args) =>
+      run(() =>
+        client.json(`/api/tag/project/${encodeURIComponent(args.projectId)}`, {
+          method: "GET",
+        }),
+      ),
+  );
+
+  server.registerTool(
+    "create_tag",
+    {
+      description:
+        "Create a tag in a project. Tags are project-scoped labels and never sync to GitHub or Gitea.",
+      inputSchema: z.object({
+        name: nonEmptyString,
+        color: hexColorSchema,
+        projectId: nonEmptyString,
+      }),
+    },
+    async (args) =>
+      run(() =>
+        client.json("/api/tag", {
+          method: "POST",
+          body: JSON.stringify({
+            name: args.name,
+            color: args.color,
+            projectId: args.projectId,
+          }),
+        }),
+      ),
+  );
+
+  server.registerTool(
+    "attach_tag_to_task",
+    {
+      description:
+        "Attach an existing project tag to a task. The tag and the task must belong to the same project.",
+      inputSchema: z.object({
+        tagId: nonEmptyString,
+        taskId: nonEmptyString,
+      }),
+    },
+    async (args) =>
+      run(() =>
+        client.json(`/api/tag/${encodeURIComponent(args.tagId)}/task`, {
+          method: "PUT",
+          body: JSON.stringify({ taskId: args.taskId }),
+        }),
+      ),
+  );
+
+  server.registerTool(
+    "detach_tag_from_task",
+    {
+      description: "Detach a tag from its current task.",
+      inputSchema: z.object({ tagId: nonEmptyString }),
+    },
+    async (args) =>
+      run(() =>
+        client.json(`/api/tag/${encodeURIComponent(args.tagId)}/task`, {
+          method: "DELETE",
+        }),
+      ),
+  );
+
+  server.registerTool(
+    "delete_tag",
+    {
+      description:
+        "Delete a project tag by ID, including its copies on tasks in that project. Unlike workspace labels, palette tags are deletable because the blast radius is one project.",
+      inputSchema: z.object({ tagId: nonEmptyString }),
+    },
+    async (args) =>
+      run(() =>
+        client.json(`/api/tag/${encodeURIComponent(args.tagId)}`, {
           method: "DELETE",
         }),
       ),
