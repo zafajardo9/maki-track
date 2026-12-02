@@ -51,6 +51,92 @@ function lastRequest() {
 }
 
 describe("MCP tool catalog", () => {
+  it("returns a project and a bounded recent board using authenticated reads", async () => {
+    const project = { id: "p 1", name: "Website" };
+    const board = { columns: [], pagination: { totalPages: 2 } };
+    apiFetch
+      .mockResolvedValueOnce(Response.json(project))
+      .mockResolvedValueOnce(Response.json(board));
+
+    const result = await call("get_project_brief", { projectId: "p 1" });
+
+    expect(JSON.parse(result.content[0].text)).toEqual({ project, board });
+    expect(apiFetch.mock.calls.map(([url]) => url)).toEqual([
+      "http://api.test/api/project/p%201",
+      "http://api.test/api/task/tasks/p%201?page=1&limit=20&sortBy=createdAt&sortOrder=desc",
+    ]);
+    expect(lastRequest()).toMatchObject({
+      method: "GET",
+      auth: "Bearer test-token",
+    });
+  });
+
+  it("does not return a partial project brief when the board is inaccessible", async () => {
+    apiFetch
+      .mockResolvedValueOnce(Response.json({ name: "Website" }))
+      .mockResolvedValueOnce(
+        Response.json({ message: "No access" }, { status: 403 }),
+      );
+
+    const result = await call("get_project_brief", { projectId: "p1" });
+
+    expect(result.isError).toBe(true);
+    expect(JSON.parse(result.content[0].text)).toEqual({
+      error: expect.stringContaining("No access"),
+    });
+  });
+
+  it("filters accessible projects by name or slug", async () => {
+    const matches = [{ id: "p1", name: "Website", slug: "launch" }];
+    apiFetch.mockResolvedValueOnce(
+      Response.json([...matches, { id: "p2", name: "Support", slug: "help" }]),
+    );
+
+    const result = await call("list_projects", {
+      workspaceId: "ws 1",
+      query: "LAUNCH",
+    });
+
+    expect(lastRequest().url).toBe(
+      "http://api.test/api/project?workspaceId=ws+1",
+    );
+    expect(JSON.parse(result.content[0].text)).toEqual(matches);
+  });
+
+  it("creates a minimal task in the first board column", async () => {
+    apiFetch.mockResolvedValueOnce(Response.json([{ slug: "intake" }]));
+
+    const result = await call("create_task", {
+      projectId: "p1",
+      title: "Draft the rollout plan",
+    });
+
+    expect(result.isError).toBe(false);
+    expect(apiFetch.mock.calls[0]?.[0]).toBe("http://api.test/api/column/p1");
+    expect(lastRequest()).toMatchObject({
+      url: "http://api.test/api/task/p1",
+      method: "POST",
+      body: {
+        title: "Draft the rollout plan",
+        description: "",
+        priority: "no-priority",
+        status: "intake",
+      },
+    });
+  });
+
+  it("does not attempt creation when a project has no columns", async () => {
+    apiFetch.mockResolvedValueOnce(Response.json([]));
+
+    const result = await call("create_task", {
+      projectId: "p1",
+      title: "Plan",
+    });
+
+    expect(result.isError).toBe(true);
+    expect(apiFetch).toHaveBeenCalledTimes(1);
+  });
+
   it("resolves workspace members", async () => {
     await call("list_workspace_members", { workspaceId: "ws 1" });
 

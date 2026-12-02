@@ -41,6 +41,7 @@ const navigationLinks: NavigationLink[] = [
   { href: "/#features", label: "Features" },
   { href: "/#why", label: "Why MAKI" },
   { href: "/guides", label: "Guides" },
+  { href: "/connect-mcp", label: "Connect AI" },
   { href: "/updates", label: "Updates" },
 ];
 

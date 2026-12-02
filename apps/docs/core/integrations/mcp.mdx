@@ -98,13 +98,38 @@ On the first tool call that needs Maki access, the MCP server:
 4. Polls until you approve sign-in
 5. Stores credentials in `~/.config/maki-mcp/credentials.json`
 
+## Turn a plan into tasks
+
+Connect your MCP client to your Maki instance and approve access with
+your Maki account. The tools use your existing workspace and project
+permissions.
+
+1. Use `list_workspaces` to identify the workspace.
+2. Use `list_projects` with its workspace ID. The optional `query` filters
+   by project name or slug. If several projects match, confirm which
+   project to use before creating tasks.
+3. Use `get_project_brief` to read project details, board columns, and
+   recent work in one call. Use `list_tasks` for filtered or additional
+   pages before deciding which tasks still need to be created.
+4. Call `create_task` once for each agreed plan item. Only `projectId`
+   and `title` are required. By default, the task goes in the first
+   column in board order with no priority and an empty description.
+   Supply a description, column slug, priority, or dates when the
+   plan calls for them.
+
+Example prompt:
+
+> Find Website Refresh in my Product workspace. Review the existing
+> tasks and draft a launch plan. After I approve the plan, create one
+> task per action in the Backlog column and report the tasks you added.
+
 ## Available tools
 
 Both the HTTP endpoint and stdio package expose these tools:
 
 - Session: `whoami`, `list_workspaces`, `list_workspace_members`, `list_notifications`
 - Search: `search`
-- Projects: `list_projects`, `get_project`, `create_project`, `update_project`, `list_project_columns`
+- Projects: `list_projects`, `get_project`, `get_project_brief`, `create_project`, `update_project`, `list_project_columns`
 - Tasks: `list_tasks`, `get_task`, `create_task`, `update_task`, `delete_task`, `move_task`, `update_task_status`, `update_task_assignee`, `update_task_due_date`, `list_task_activity`
 - Time entries: `list_task_time_entries`, `get_time_entry`, `create_time_entry`, `update_time_entry`
 - Comments: `list_task_comments`, `create_task_comment`

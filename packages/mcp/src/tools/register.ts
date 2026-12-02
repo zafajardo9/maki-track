@@ -67,9 +67,13 @@ export function registerTools(
   server.registerTool(
     "list_projects",
     {
-      description: "List projects in a workspace.",
+      description:
+        "Browse projects the caller can access in a workspace. Get workspaceId from list_workspaces, optionally filter by name or slug, then use the returned project ID with list_tasks or create_task.",
       inputSchema: z.object({
         workspaceId: nonEmptyString.describe("Workspace ID"),
+        query: optionalNonEmptyString.describe(
+          "Filter by project name or slug, case-insensitive",
+        ),
         includeArchived: z
           .boolean()
           .optional()
@@ -82,9 +86,19 @@ export function registerTools(
       if (includeArchived === true) {
         qs.set("includeArchived", "true");
       }
-      return run(() =>
-        client.json(`/api/project?${qs.toString()}`, { method: "GET" }),
-      );
+      return run(async () => {
+        const projects = await client.json<
+          Array<{ name: string; slug: string }>
+        >(`/api/project?${qs.toString()}`, { method: "GET" });
+        const query = args.query?.toLowerCase();
+        return query
+          ? projects.filter(
+              (project) =>
+                project.name.toLowerCase().includes(query) ||
+                project.slug.toLowerCase().includes(query),
+            )
+          : projects;
+      });
     },
   );
 
@@ -222,6 +236,35 @@ export function registerTools(
   );
 
   server.registerTool(
+    "get_project_brief",
+    {
+      description:
+        "Read a project's details and a page of recent tasks before drafting a plan. The board includes column slugs for task placement and pagination. Use list_tasks for targeted filters or more pages.",
+      inputSchema: z.object({
+        projectId: nonEmptyString.describe("Project ID from list_projects"),
+        limit: z
+          .number()
+          .int()
+          .min(1)
+          .max(50)
+          .optional()
+          .describe("Number of recent tasks to include, default 20"),
+      }),
+    },
+    async ({ projectId, limit = 20 }) =>
+      run(async () => {
+        const id = encodeURIComponent(projectId);
+        const [project, board] = await Promise.all([
+          client.json(`/api/project/${id}`),
+          client.json(
+            `/api/task/tasks/${id}?page=1&limit=${limit}&sortBy=createdAt&sortOrder=desc`,
+          ),
+        ]);
+        return { project, board };
+      }),
+  );
+
+  server.registerTool(
     "get_task",
     {
       description: "Get a task by ID.",
@@ -238,41 +281,45 @@ export function registerTools(
   server.registerTool(
     "create_task",
     {
-      description: "Create a task in a project.",
+      description:
+        "Create one task from an actionable plan item. Use a project ID from list_projects. Pass a column slug from list_project_columns to choose placement, or omit status to use the first column in board order.",
       inputSchema: z.object({
         projectId: nonEmptyString,
         title: nonEmptyString,
-        description: z.string(),
-        priority: prioritySchema,
-        status: nonEmptyString,
+        description: z.string().optional(),
+        priority: prioritySchema.optional(),
+        status: optionalNonEmptyString.describe("Target column slug"),
         startDate: optionalIsoDateTimeSchema,
         dueDate: optionalIsoDateTimeSchema,
         userId: optionalNonEmptyString,
       }),
     },
-    async (args) => {
-      const body: Record<string, string | undefined> = {
-        title: args.title,
-        description: args.description,
-        priority: args.priority,
-        status: args.status,
-      };
-      if (args.startDate !== undefined) {
-        body.startDate = args.startDate;
-      }
-      if (args.dueDate !== undefined) {
-        body.dueDate = args.dueDate;
-      }
-      if (args.userId !== undefined) {
-        body.userId = args.userId;
-      }
-      return run(() =>
-        client.json(`/api/task/${encodeURIComponent(args.projectId)}`, {
+    async ({
+      projectId,
+      description = "",
+      priority = "no-priority",
+      ...task
+    }) =>
+      run(async () => {
+        const id = encodeURIComponent(projectId);
+        let status = task.status;
+        if (!status) {
+          const columns = await client.json<Array<{ slug: string }>>(
+            `/api/column/${id}`,
+          );
+          status = columns[0]?.slug;
+          if (!status) {
+            throw new Error(
+              "This project has no columns. Add a column before creating a task.",
+            );
+          }
+        }
+
+        return client.json(`/api/task/${id}`, {
           method: "POST",
-          body: JSON.stringify(body),
-        }),
-      );
-    },
+          body: JSON.stringify({ ...task, description, priority, status }),
+        });
+      }),
   );
 
   const updateTaskSchema = z.object({

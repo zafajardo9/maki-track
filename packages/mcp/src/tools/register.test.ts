@@ -49,6 +49,29 @@ describe("registerTools", () => {
     );
   });
 
+  it("accepts explicit placement and fills missing task fields", async () => {
+    const { server, tools } = createServerMock();
+    const client = { json: vi.fn().mockResolvedValue({ id: "task-1" }) };
+    registerTools(server as never, { client: client as never });
+
+    const args = { projectId: "p1", title: "Plan", status: "backlog" };
+    const tool = tools.get("create_task");
+    expect(tool?.config.inputSchema?.parse(args)).toEqual(args);
+    const result = await tool?.handler(args);
+
+    expect(result?.isError).toBeFalsy();
+    expect(client.json).toHaveBeenCalledExactlyOnceWith("/api/task/p1", {
+      method: "POST",
+      body: expect.any(String),
+    });
+    expect(JSON.parse(client.json.mock.calls[0][1].body)).toEqual({
+      title: "Plan",
+      status: "backlog",
+      description: "",
+      priority: "no-priority",
+    });
+  });
+
   it("builds the expected query string for list_tasks", async () => {
     const { server, tools } = createServerMock();
     const client = {
