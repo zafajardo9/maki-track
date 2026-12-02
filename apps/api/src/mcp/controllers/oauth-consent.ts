@@ -13,6 +13,7 @@ import {
 import type {
   authorizationDecisionSchema,
   authorizationQuerySchema,
+  clientRegistrationResponseSchema,
   clientRegistrationSchema,
 } from "../schemas";
 
@@ -54,7 +55,9 @@ function isTrustedConsentOrigin(origin: string | undefined): boolean {
   }
 }
 
-export async function registerMcpClient(input: ClientRegistrationInput) {
+export async function registerMcpClient(
+  input: ClientRegistrationInput,
+): Promise<z.infer<typeof clientRegistrationResponseSchema>> {
   const client = await registerClient({
     redirectUris: input.redirect_uris,
     clientName: input.client_name,
@@ -66,9 +69,10 @@ export async function registerMcpClient(input: ClientRegistrationInput) {
     redirect_uris: client.redirectUris,
     client_name: client.clientName,
     token_endpoint_auth_method: input.token_endpoint_auth_method ?? "none",
-    grant_types: input.grant_types ?? ["authorization_code"],
-    response_types: input.response_types ?? ["code"],
-  } as const;
+    // Report what Maki issues, not what the client asked for: no refresh tokens.
+    grant_types: ["authorization_code"],
+    response_types: ["code"],
+  };
 }
 
 export async function beginMcpAuthorization(

@@ -150,6 +150,37 @@ async function decideAuthorization(params: {
 }
 
 describe("MCP OAuth security", () => {
+  it("registers clients that also request refresh_token, as Codex and Claude Code do", async () => {
+    const response = await mcpRoutes.request("/mcp/register", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        client_name: "Codex",
+        redirect_uris: ["http://127.0.0.1:33418/callback"],
+        token_endpoint_auth_method: "none",
+        grant_types: ["authorization_code", "refresh_token"],
+        response_types: ["code"],
+      }),
+    });
+    expect(response.status).toBe(201);
+    const body = (await response.json()) as { grant_types: string[] };
+    expect(body.grant_types).toEqual(["authorization_code"]);
+  });
+
+  it("rejects registrations without the authorization_code grant", async () => {
+    for (const grant_types of [["refresh_token"], ["client_credentials"]]) {
+      const response = await mcpRoutes.request("/mcp/register", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          redirect_uris: ["http://127.0.0.1:33418/callback"],
+          grant_types,
+        }),
+      });
+      expect(response.status).toBe(400);
+    }
+  });
+
   it("rejects empty and unsafe redirect URI registrations", async () => {
     const empty = await mcpRoutes.request("/mcp/register", {
       method: "POST",
