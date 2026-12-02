@@ -1,0 +1,12 @@
+{
+	"name": "maki",
+	"interface": { "displayName": "Maki" },
+	"plugins": [
+		{
+			"name": "maki",
+			"source": { "source": "local", "path": "./plugins/maki" },
+			"policy": { "installation": "AVAILABLE", "authentication": "ON_INSTALL" },
+			"category": "Productivity"
+		}
+	]
+}

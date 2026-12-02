@@ -1,0 +1,8 @@
+{
+	"$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+	"name": "maki",
+	"version": "1.0.0",
+	"description": "Connect your AI assistant to Maki: browse workspaces and projects, review boards, and create and update tasks with your Maki account.",
+	"homepage": "https://maki.buildvault.live/connect-mcp",
+	"repository": "https://github.com/zafajardo9/maki-track"
+}

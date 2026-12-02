@@ -1,0 +1,13 @@
+{
+	"mcpServers": {
+		"maki": {
+			"type": "stdio",
+			"command": "node",
+			"args": ["packages/mcp/dist/index.js", "serve"],
+			"env": {
+				"MAKI_API_URL": "${MAKI_API_URL:-http://localhost:1337}",
+				"MAKI_API_KEY": "${MAKI_API_KEY:-}"
+			}
+		}
+	}
+}

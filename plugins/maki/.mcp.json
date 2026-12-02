@@ -1,0 +1,8 @@
+{
+	"mcpServers": {
+		"maki": {
+			"type": "http",
+			"url": "https://maki.buildvault.live/api/mcp"
+		}
+	}
+}

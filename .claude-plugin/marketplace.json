@@ -1,0 +1,18 @@
+{
+	"$schema": "https://anthropic.com/claude-code/marketplace.schema.json",
+	"name": "maki",
+	"description": "Maki project management for AI assistants",
+	"owner": {
+		"name": "Maki",
+		"url": "https://github.com/zafajardo9/maki-track"
+	},
+	"plugins": [
+		{
+			"name": "maki",
+			"source": "./plugins/maki",
+			"description": "Connect Claude to Maki: browse workspaces and projects, review boards, and create and update tasks with your Maki account.",
+			"category": "productivity",
+			"tags": ["mcp", "project-management", "tasks", "kanban"]
+		}
+	]
+}

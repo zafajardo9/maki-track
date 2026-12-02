@@ -3,6 +3,9 @@ import { Footer } from "@/components/landing/footer";
 import { Navbar } from "@/components/landing/navbar";
 import { MAKI_API_URL } from "@/lib/maki-app-url";
 
+const MAKI_REPO = "zafajardo9/maki-track";
+const MAKI_REPO_URL = `https://github.com/${MAKI_REPO}`;
+
 export const metadata: Metadata = {
   title: "Connect your AI assistant to Maki",
   description:
@@ -76,21 +79,47 @@ export default function ConnectMcpPage() {
         </div>
 
         <section className="mt-10 max-w-3xl border-border/50 border-t pt-8">
-          <h2 className="font-medium text-2xl">Connect a local MCP client</h2>
+          <h2 className="font-medium text-2xl">Install the Maki plugin</h2>
           <p className="mt-3 text-muted-foreground leading-relaxed">
-            If your client launches MCP servers as local processes, use the
-            standalone stdio package. With Node.js 24 or newer, run the
-            interactive installer in a terminal and select your client or
-            configuration file.
+            The plugin connects the Maki MCP server and adds a skill that
+            teaches your assistant how to plan and create tasks in Maki. It is
+            published from the{" "}
+            <a
+              className="underline underline-offset-4"
+              href={MAKI_REPO_URL}
+              rel="noreferrer"
+              target="_blank"
+            >
+              Maki GitHub repository
+            </a>
+            .
           </p>
-          <pre className="mt-4 overflow-x-auto rounded-xl border bg-card p-4 text-sm">
-            <code>npx @maki/mcp</code>
+
+          <h3 className="mt-8 font-medium text-lg">Claude Code</h3>
+          <p className="mt-2 text-muted-foreground text-sm">
+            Run these inside Claude Code, then sign in when it asks.
+          </p>
+          <pre className="mt-3 overflow-x-auto rounded-xl border bg-card p-4 text-sm">
+            <code>{`/plugin marketplace add ${MAKI_REPO}\n/plugin install maki@maki`}</code>
           </pre>
-          <p className="mt-4 text-muted-foreground text-sm leading-relaxed">
-            Set the server’s <code>MAKI_API_URL</code> to your instance’s API
-            origin. On the first tool call, follow the device sign-in prompt and
-            approve access in Maki.
+
+          <h3 className="mt-8 font-medium text-lg">Codex</h3>
+          <p className="mt-2 text-muted-foreground text-sm">
+            Add the marketplace, then install Maki from <code>/plugins</code> in
+            a Codex session. Or add only the MCP server and sign in.
           </p>
+          <pre className="mt-3 overflow-x-auto rounded-xl border bg-card p-4 text-sm">
+            <code>{`codex plugin marketplace add ${MAKI_REPO}\n\n# or, MCP server only\ncodex mcp add maki --url ${MAKI_API_URL}/api/mcp\ncodex mcp login maki`}</code>
+          </pre>
+
+          <h3 className="mt-8 font-medium text-lg">Skill only, any agent</h3>
+          <p className="mt-2 text-muted-foreground text-sm">
+            Installs the Maki skill into Claude Code, Codex, Cursor, and other
+            agents. Connect the MCP server URL above as well.
+          </p>
+          <pre className="mt-3 overflow-x-auto rounded-xl border bg-card p-4 text-sm">
+            <code>{`npx skills add ${MAKI_REPO} --skill maki`}</code>
+          </pre>
         </section>
       </main>
       <Footer />

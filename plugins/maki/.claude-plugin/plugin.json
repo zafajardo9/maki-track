@@ -1,0 +1,12 @@
+{
+	"name": "maki",
+	"version": "1.0.0",
+	"description": "Connect Claude to Maki: browse workspaces and projects, review boards, and create and update tasks with your Maki account.",
+	"author": {
+		"name": "Maki",
+		"url": "https://github.com/zafajardo9/maki-track"
+	},
+	"homepage": "https://maki.buildvault.live/connect-mcp",
+	"repository": "https://github.com/zafajardo9/maki-track",
+	"keywords": ["mcp", "project-management", "tasks", "kanban"]
+}

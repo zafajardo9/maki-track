@@ -34,11 +34,30 @@ pnpm dev
 
 ## MCP server
 
-Every instance ships a built-in MCP endpoint at `/api/mcp`. For stdio clients, use the official `@maki/mcp` npm package:
+Every instance ships a built-in MCP endpoint at `/api/mcp`. The hosted one is `https://maki.buildvault.live/api/mcp`.
+
+This repository is also a plugin marketplace. The `maki` plugin connects that endpoint and adds a skill for planning and creating tasks.
+
+Claude Code:
 
 ```bash
-npx -y @maki/mcp
+/plugin marketplace add zafajardo9/maki-track
+/plugin install maki@maki
 ```
+
+Codex (then install Maki from `/plugins`):
+
+```bash
+codex plugin marketplace add zafajardo9/maki-track
+```
+
+Skill only, for any agent:
+
+```bash
+npx skills add zafajardo9/maki-track --skill maki
+```
+
+Self-hosting? Point the server URL in `plugins/maki/.mcp.json` (Claude) and `plugins/maki/mcp.json` (Codex) at your own `/api/mcp`. For stdio clients, the `@maki/mcp` package lives in `packages/mcp`.
 
 ## Contributing
 
