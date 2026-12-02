@@ -91,7 +91,7 @@ async function registerClient(redirectUri: string) {
       redirect_uris: [redirectUri],
     }),
   });
-  expect(response.status).toBe(200);
+  expect(response.status).toBe(201);
   return (await response.json()) as { client_id: string };
 }
 

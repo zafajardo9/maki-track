@@ -91,7 +91,7 @@ const registerRoute = createRoute({
     },
   },
   responses: {
-    200: jsonResponse(
+    201: jsonResponse(
       "Registered OAuth client",
       clientRegistrationResponseSchema,
     ),
@@ -164,7 +164,7 @@ const decideAuthorizationRequestRoute = createRoute({
 
 mcp
   .openapi(registerRoute, async (c) =>
-    c.json(await registerMcpClient(c.req.valid("json")), 200),
+    c.json(await registerMcpClient(c.req.valid("json")), 201),
   )
   .openapi(authorizeRoute, async (c) =>
     c.redirect(await beginMcpAuthorization(c.req.valid("query"))),
