@@ -3,6 +3,17 @@ import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { z } from "zod";
 import type { MakiClient } from "../maki/client.js";
 import { buildFullTaskUpdateBody } from "../maki/task-helpers.js";
+import {
+  createOneTask,
+  createTasks,
+  findSimilarTasks,
+  getProjectBrief,
+  getTaskContext,
+  searchMaki,
+  summarizeBoard,
+  tagTasks,
+  toolAnnotations,
+} from "../maki/task-workflows.js";
 import { errorResult, textResult } from "../utils/mcp-result.js";
 
 const prioritySchema = z.enum([
@@ -28,6 +39,49 @@ const hexColorSchema = z
     "Expected a hex color like #FF6600",
   );
 
+const tagNamesSchema = z.array(nonEmptyString).min(1).max(10);
+const summarySchema = z
+  .boolean()
+  .optional()
+  .describe(
+    "Return compact tasks without descriptions. Use when scanning a board.",
+  );
+const newTaskShape = {
+  title: nonEmptyString.describe(
+    'Consistent title such as "(Website) Fix login error after password reset"',
+  ),
+  description: z
+    .string()
+    .optional()
+    .describe("Markdown: why, what needs to happen, and when it is done"),
+  priority: prioritySchema.optional(),
+  status: optionalNonEmptyString.describe("Target column slug"),
+  startDate: optionalIsoDateTimeSchema,
+  dueDate: optionalIsoDateTimeSchema,
+  userId: optionalNonEmptyString,
+  tags: tagNamesSchema
+    .optional()
+    .describe("Project tag names. Missing tags are created."),
+  links: z
+    .array(
+      z.object({
+        taskId: nonEmptyString,
+        type: z.enum(["related", "subtask_of", "blocks", "blocked_by"]),
+      }),
+    )
+    .max(10)
+    .optional()
+    .describe(
+      "Existing tasks to link. Use related for a bug, retest, redo, or next phase.",
+    ),
+  allowDuplicate: z
+    .boolean()
+    .optional()
+    .describe(
+      "Create even when an unlinked task has the same title. Only when the user wants that.",
+    ),
+};
+
 function run(fn: () => Promise<unknown>): Promise<CallToolResult> {
   return fn()
     .then((data) => textResult(data))
@@ -37,12 +91,18 @@ function run(fn: () => Promise<unknown>): Promise<CallToolResult> {
 }
 
 export function registerTools(
-  server: McpServer,
+  mcpServer: McpServer,
   ctx: { client: MakiClient },
 ): void {
   const { client } = ctx;
+  const registerTool: McpServer["registerTool"] = (name, config, callback) =>
+    mcpServer.registerTool(
+      name,
+      { ...config, annotations: toolAnnotations(name) },
+      callback,
+    );
 
-  server.registerTool(
+  registerTool(
     "whoami",
     {
       description:
@@ -53,7 +113,7 @@ export function registerTools(
       run(() => client.json("/api/auth/get-session", { method: "GET" })),
   );
 
-  server.registerTool(
+  registerTool(
     "list_workspaces",
     {
       description:
@@ -64,7 +124,7 @@ export function registerTools(
       run(() => client.json("/api/auth/organization/list", { method: "GET" })),
   );
 
-  server.registerTool(
+  registerTool(
     "list_projects",
     {
       description:
@@ -102,7 +162,7 @@ export function registerTools(
     },
   );
 
-  server.registerTool(
+  registerTool(
     "get_project",
     {
       description: "Get a single project by ID.",
@@ -112,7 +172,7 @@ export function registerTools(
       run(() => client.json(`/api/project/${encodeURIComponent(args.id)}`)),
   );
 
-  server.registerTool(
+  registerTool(
     "create_project",
     {
       description: "Create a project in a workspace.",
@@ -137,7 +197,7 @@ export function registerTools(
       ),
   );
 
-  server.registerTool(
+  registerTool(
     "update_project",
     {
       description:
@@ -205,23 +265,31 @@ export function registerTools(
     priority: prioritySchema.optional(),
     assigneeId: optionalNonEmptyString,
     page: z.number().int().positive().optional(),
-    limit: z.number().int().min(1).max(200).optional(),
+    limit: z
+      .number()
+      .int()
+      .min(1)
+      .max(100)
+      .optional()
+      .describe("Tasks per page, 1 to 100"),
     sortBy: z
       .enum(["createdAt", "priority", "dueDate", "position", "title", "number"])
       .optional(),
     sortOrder: z.enum(["asc", "desc"]).optional(),
     dueBefore: optionalIsoDateTimeSchema,
     dueAfter: optionalIsoDateTimeSchema,
+    summary: summarySchema,
   });
 
-  server.registerTool(
+  registerTool(
     "list_tasks",
     {
-      description: "List tasks for a project (optionally filtered/sorted).",
+      description:
+        "List tasks for a project (optionally filtered/sorted), including done and archived ones. Pass summary: true unless you need every description. Omit page and limit to get all tasks.",
       inputSchema: listTasksSchema,
     },
     async (args) => {
-      const { projectId, ...rest } = args;
+      const { projectId, summary, ...rest } = args;
       const qs = new URLSearchParams();
       for (const [k, v] of Object.entries(rest)) {
         if (v === undefined || v === null) {
@@ -231,11 +299,14 @@ export function registerTools(
       }
       const q = qs.toString();
       const path = `/api/task/tasks/${encodeURIComponent(projectId)}${q ? `?${q}` : ""}`;
-      return run(() => client.json(path, { method: "GET" }));
+      return run(async () => {
+        if (!summary) return client.json(path, { method: "GET" });
+        return summarizeBoard(await client.json(path, { method: "GET" }));
+      });
     },
   );
 
-  server.registerTool(
+  registerTool(
     "get_project_brief",
     {
       description:
@@ -249,77 +320,85 @@ export function registerTools(
           .max(50)
           .optional()
           .describe("Number of recent tasks to include, default 20"),
+        summary: summarySchema,
       }),
     },
-    async ({ projectId, limit = 20 }) =>
-      run(async () => {
-        const id = encodeURIComponent(projectId);
-        const [project, board] = await Promise.all([
-          client.json(`/api/project/${id}`),
-          client.json(
-            `/api/task/tasks/${id}?page=1&limit=${limit}&sortBy=createdAt&sortOrder=desc`,
-          ),
-        ]);
-        return { project, board };
-      }),
+    async ({ projectId, limit = 20, summary = false }) =>
+      run(() => getProjectBrief(client, projectId, limit, summary)),
   );
 
-  server.registerTool(
+  registerTool(
     "get_task",
     {
-      description: "Get a task by ID.",
-      inputSchema: z.object({ taskId: nonEmptyString }),
+      description:
+        "Get a task by ID. Pass includeContext: true to also get its tags, labels, comments, and linked tasks.",
+      inputSchema: z.object({
+        taskId: nonEmptyString,
+        includeContext: z.boolean().optional(),
+      }),
     },
-    async (args) =>
+    async ({ taskId, includeContext }) =>
       run(() =>
-        client.json(`/api/task/${encodeURIComponent(args.taskId)}`, {
-          method: "GET",
-        }),
+        includeContext
+          ? getTaskContext(client, taskId)
+          : client.json(`/api/task/${encodeURIComponent(taskId)}`, {
+              method: "GET",
+            }),
       ),
   );
 
-  server.registerTool(
+  registerTool(
+    "find_similar_tasks",
+    {
+      description:
+        "Check proposed task titles against every task in a project, including done and archived ones. Call this before creating tasks. It compares words, so also scan the board for the same work described differently.",
+      inputSchema: z.object({
+        projectId: nonEmptyString,
+        titles: z.array(nonEmptyString).min(1).max(25),
+      }),
+    },
+    async ({ projectId, titles }) =>
+      run(() => findSimilarTasks(client, projectId, titles)),
+  );
+
+  registerTool(
     "create_task",
     {
       description:
-        "Create one task from an actionable plan item. Use a project ID from list_projects. Pass a column slug from list_project_columns to choose placement, or omit status to use the first column in board order.",
+        "Create one task from an actionable plan item, with its tags and links. Refuses when a task with the same title exists, unless links or allowDuplicate is set. Use a project ID from list_projects. Pass a column slug from list_project_columns to choose placement, or omit status to use the first column in board order.",
+      inputSchema: z.object({ projectId: nonEmptyString, ...newTaskShape }),
+    },
+    async ({ projectId, ...task }) =>
+      run(() => createOneTask(client, projectId, task)),
+  );
+
+  registerTool(
+    "create_tasks",
+    {
+      description:
+        "Create up to 25 tasks from a plan the user approved, in order, with their tags and links. Each result is created, duplicate (skipped), or failed. Retry only the failed ones, after checking they were not created.",
       inputSchema: z.object({
         projectId: nonEmptyString,
-        title: nonEmptyString,
-        description: z.string().optional(),
-        priority: prioritySchema.optional(),
-        status: optionalNonEmptyString.describe("Target column slug"),
-        startDate: optionalIsoDateTimeSchema,
-        dueDate: optionalIsoDateTimeSchema,
-        userId: optionalNonEmptyString,
+        tasks: z.array(z.object(newTaskShape)).min(1).max(25),
       }),
     },
-    async ({
-      projectId,
-      description = "",
-      priority = "no-priority",
-      ...task
-    }) =>
-      run(async () => {
-        const id = encodeURIComponent(projectId);
-        let status = task.status;
-        if (!status) {
-          const columns = await client.json<Array<{ slug: string }>>(
-            `/api/column/${id}`,
-          );
-          status = columns[0]?.slug;
-          if (!status) {
-            throw new Error(
-              "This project has no columns. Add a column before creating a task.",
-            );
-          }
-        }
+    async ({ projectId, tasks }) =>
+      run(() => createTasks(client, projectId, tasks)),
+  );
 
-        return client.json(`/api/task/${id}`, {
-          method: "POST",
-          body: JSON.stringify({ ...task, description, priority, status }),
-        });
+  registerTool(
+    "tag_tasks",
+    {
+      description:
+        "Add tags by name to up to 50 existing tasks in one project. Missing tags are created. Existing tags on the tasks are kept.",
+      inputSchema: z.object({
+        projectId: nonEmptyString,
+        taskIds: z.array(nonEmptyString).min(1).max(50),
+        tags: tagNamesSchema,
       }),
+    },
+    async ({ projectId, taskIds, tags }) =>
+      run(() => tagTasks(client, projectId, taskIds, tags)),
   );
 
   const updateTaskSchema = z.object({
@@ -334,7 +413,7 @@ export function registerTools(
     userId: nullableOptionalNonEmptyString,
   });
 
-  server.registerTool(
+  registerTool(
     "update_task",
     {
       description:
@@ -357,7 +436,7 @@ export function registerTools(
     },
   );
 
-  server.registerTool(
+  registerTool(
     "move_task",
     {
       description:
@@ -382,7 +461,7 @@ export function registerTools(
       ),
   );
 
-  server.registerTool(
+  registerTool(
     "update_task_status",
     {
       description: "Update only the status (column) of a task.",
@@ -400,7 +479,7 @@ export function registerTools(
       ),
   );
 
-  server.registerTool(
+  registerTool(
     "list_task_comments",
     {
       description: "List comments on a task.",
@@ -414,7 +493,7 @@ export function registerTools(
       ),
   );
 
-  server.registerTool(
+  registerTool(
     "create_task_comment",
     {
       description: "Add a comment to a task.",
@@ -432,7 +511,7 @@ export function registerTools(
       ),
   );
 
-  server.registerTool(
+  registerTool(
     "update_task_comment",
     {
       description: "Update one of your comments on a task.",
@@ -450,7 +529,7 @@ export function registerTools(
       ),
   );
 
-  server.registerTool(
+  registerTool(
     "delete_task_comment",
     {
       description: "Delete one of your comments from a task.",
@@ -464,7 +543,7 @@ export function registerTools(
       ),
   );
 
-  server.registerTool(
+  registerTool(
     "list_workspace_labels",
     {
       description: "List labels defined in a workspace.",
@@ -479,7 +558,7 @@ export function registerTools(
       ),
   );
 
-  server.registerTool(
+  registerTool(
     "create_label",
     {
       description:
@@ -505,10 +584,11 @@ export function registerTools(
       ),
   );
 
-  server.registerTool(
+  registerTool(
     "attach_label_to_task",
     {
-      description: "Attach an existing label to a task.",
+      description:
+        "Attach a workspace label to a task. Use an entry from list_workspace_labels whose taskId is null; a label that is already on a task is moved off it.",
       inputSchema: z.object({
         labelId: nonEmptyString,
         taskId: nonEmptyString,
@@ -523,7 +603,7 @@ export function registerTools(
       ),
   );
 
-  server.registerTool(
+  registerTool(
     "detach_label_from_task",
     {
       description: "Detach a label from its current task.",
@@ -537,7 +617,7 @@ export function registerTools(
       ),
   );
 
-  server.registerTool(
+  registerTool(
     "list_project_tags",
     {
       description:
@@ -552,7 +632,7 @@ export function registerTools(
       ),
   );
 
-  server.registerTool(
+  registerTool(
     "create_tag",
     {
       description:
@@ -576,7 +656,7 @@ export function registerTools(
       ),
   );
 
-  server.registerTool(
+  registerTool(
     "attach_tag_to_task",
     {
       description:
@@ -595,7 +675,7 @@ export function registerTools(
       ),
   );
 
-  server.registerTool(
+  registerTool(
     "detach_tag_from_task",
     {
       description: "Detach a tag from its current task.",
@@ -609,7 +689,7 @@ export function registerTools(
       ),
   );
 
-  server.registerTool(
+  registerTool(
     "delete_tag",
     {
       description:
@@ -624,7 +704,7 @@ export function registerTools(
       ),
   );
 
-  server.registerTool(
+  registerTool(
     "create_task_relation",
     {
       description:
@@ -648,7 +728,7 @@ export function registerTools(
       ),
   );
 
-  server.registerTool(
+  registerTool(
     "get_task_relations",
     {
       description:
@@ -663,7 +743,7 @@ export function registerTools(
       ),
   );
 
-  server.registerTool(
+  registerTool(
     "delete_task_relation",
     {
       description: "Delete a task relation by its relation ID.",
@@ -677,7 +757,7 @@ export function registerTools(
       ),
   );
 
-  server.registerTool(
+  registerTool(
     "delete_label",
     {
       description:
@@ -701,7 +781,7 @@ export function registerTools(
       }),
   );
 
-  server.registerTool(
+  registerTool(
     "list_workspace_members",
     {
       description:
@@ -716,11 +796,11 @@ export function registerTools(
       ),
   );
 
-  server.registerTool(
+  registerTool(
     "search",
     {
       description:
-        "Search across tasks, projects, workspaces, comments, and activities.",
+        "Search tasks, projects, workspaces, comments, and activities for exact text. Use short keywords. Searches every workspace unless workspaceId or projectId is given.",
       inputSchema: z.object({
         q: nonEmptyString.describe("Search query"),
         type: z
@@ -745,17 +825,10 @@ export function registerTools(
           .describe("Maximum results, 1 to 50. Defaults to 20."),
       }),
     },
-    async (args) => {
-      const qs = new URLSearchParams({ q: args.q });
-      if (args.type) qs.set("type", args.type);
-      if (args.workspaceId) qs.set("workspaceId", args.workspaceId);
-      if (args.projectId) qs.set("projectId", args.projectId);
-      if (args.limit !== undefined) qs.set("limit", String(args.limit));
-      return run(() => client.json(`/api/search?${qs.toString()}`));
-    },
+    async (args) => run(() => searchMaki(client, args)),
   );
 
-  server.registerTool(
+  registerTool(
     "list_project_columns",
     {
       description:
@@ -768,7 +841,7 @@ export function registerTools(
       ),
   );
 
-  server.registerTool(
+  registerTool(
     "delete_task",
     {
       description: "Delete a task by ID.",
@@ -782,7 +855,7 @@ export function registerTools(
       ),
   );
 
-  server.registerTool(
+  registerTool(
     "update_task_assignee",
     {
       description:
@@ -803,7 +876,7 @@ export function registerTools(
       ),
   );
 
-  server.registerTool(
+  registerTool(
     "update_task_due_date",
     {
       description: "Set a task's due date. Omit dueDate to clear it.",
@@ -823,7 +896,7 @@ export function registerTools(
       ),
   );
 
-  server.registerTool(
+  registerTool(
     "list_task_time_entries",
     {
       description: "List the time entries logged against a task.",
@@ -835,7 +908,7 @@ export function registerTools(
       ),
   );
 
-  server.registerTool(
+  registerTool(
     "get_time_entry",
     {
       description: "Get a single time entry by ID.",
@@ -845,7 +918,7 @@ export function registerTools(
       run(() => client.json(`/api/time-entry/${encodeURIComponent(args.id)}`)),
   );
 
-  server.registerTool(
+  registerTool(
     "create_time_entry",
     {
       description:
@@ -871,7 +944,7 @@ export function registerTools(
       ),
   );
 
-  server.registerTool(
+  registerTool(
     "update_time_entry",
     {
       description:
@@ -896,7 +969,7 @@ export function registerTools(
       ),
   );
 
-  server.registerTool(
+  registerTool(
     "list_task_activity",
     {
       description: "List a task's activity history.",
@@ -908,7 +981,7 @@ export function registerTools(
       ),
   );
 
-  server.registerTool(
+  registerTool(
     "list_notifications",
     {
       description: "List the signed-in user's notifications.",

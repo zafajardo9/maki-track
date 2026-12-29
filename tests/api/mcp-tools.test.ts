@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   type McpToolRegistrar,
@@ -103,65 +104,12 @@ describe("MCP tool catalog", () => {
     expect(JSON.parse(result.content[0].text)).toEqual(matches);
   });
 
-  it("creates a minimal task in the first board column", async () => {
-    apiFetch.mockResolvedValueOnce(Response.json([{ slug: "intake" }]));
-
-    const result = await call("create_task", {
-      projectId: "p1",
-      title: "Draft the rollout plan",
-    });
-
-    expect(result.isError).toBe(false);
-    expect(apiFetch.mock.calls[0]?.[0]).toBe("http://api.test/api/column/p1");
-    expect(lastRequest()).toMatchObject({
-      url: "http://api.test/api/task/p1",
-      method: "POST",
-      body: {
-        title: "Draft the rollout plan",
-        description: "",
-        priority: "no-priority",
-        status: "intake",
-      },
-    });
-  });
-
-  it("does not attempt creation when a project has no columns", async () => {
-    apiFetch.mockResolvedValueOnce(Response.json([]));
-
-    const result = await call("create_task", {
-      projectId: "p1",
-      title: "Plan",
-    });
-
-    expect(result.isError).toBe(true);
-    expect(apiFetch).toHaveBeenCalledTimes(1);
-  });
-
   it("resolves workspace members", async () => {
     await call("list_workspace_members", { workspaceId: "ws 1" });
 
     const request = lastRequest();
     expect(request.url).toBe("http://api.test/api/workspace/ws%201/members");
     expect(request.auth).toBe("Bearer test-token");
-  });
-
-  it("passes only the search filters that were supplied", async () => {
-    await call("search", { q: "login bug" });
-    expect(lastRequest().url).toBe("http://api.test/api/search?q=login+bug");
-
-    await call("search", {
-      q: "login bug",
-      type: "tasks",
-      projectId: "p1",
-      limit: 5,
-    });
-    const url = new URL(lastRequest().url);
-    expect(Object.fromEntries(url.searchParams)).toEqual({
-      q: "login bug",
-      type: "tasks",
-      projectId: "p1",
-      limit: "5",
-    });
   });
 
   it("rejects a search limit above the API maximum", async () => {
@@ -356,5 +304,481 @@ describe("project tag tools", () => {
       method: "DELETE",
     });
     expect(apiFetch).toHaveBeenCalledTimes(1);
+  });
+});
+
+type FakeTask = {
+  id: string;
+  number: number;
+  title: string;
+  status: string;
+  description?: string;
+  labels?: Array<{ name: string }>;
+};
+
+/** Answers by URL, so tests do not depend on the order of parallel requests. */
+function stubApi({
+  tasks = [],
+  tags = [],
+  columns = ["to-do", "done"],
+  fail = () => false,
+}: {
+  tasks?: FakeTask[];
+  tags?: Array<{ id: string; name: string; taskId: string | null }>;
+  columns?: string[];
+  fail?: (method: string, path: string, body: unknown) => boolean;
+} = {}) {
+  let nextId = 100;
+  apiFetch.mockImplementation(async (input: string, init?: RequestInit) => {
+    const { pathname } = new URL(input);
+    const method = init?.method ?? "GET";
+    const body = init?.body ? JSON.parse(String(init.body)) : undefined;
+    if (fail(method, pathname, body)) {
+      return Response.json({ message: "Forbidden" }, { status: 403 });
+    }
+    if (pathname === "/api/task/tasks/p1") {
+      return Response.json({
+        data: {
+          id: "p1",
+          name: "Maki",
+          slug: "MAK",
+          workspaceId: "ws1",
+          columns: columns.map((slug) => ({
+            slug,
+            name: slug,
+            isFinal: slug === "done",
+            tasks: tasks.filter((task) => task.status === slug),
+          })),
+          archivedTasks: tasks.filter((task) => task.status === "archived"),
+          plannedTasks: tasks.filter((task) => task.status === "planned"),
+        },
+        pagination: { total: tasks.length },
+      });
+    }
+    if (pathname === "/api/tag/project/p1") return Response.json(tags);
+    if (method === "POST" && pathname === "/api/task/p1") {
+      nextId += 1;
+      return Response.json({ id: `t${nextId}`, number: nextId, ...body });
+    }
+    if (method === "POST" && pathname === "/api/tag") {
+      return Response.json({ id: `new-${body.name}`, taskId: null, ...body });
+    }
+    return Response.json({ ok: true });
+  });
+}
+
+function writes() {
+  return apiFetch.mock.calls
+    .filter(([, init]) => init?.method && init.method !== "GET")
+    .map(([url, init]) => ({
+      method: init.method,
+      path: new URL(url).pathname,
+      body: init.body ? JSON.parse(init.body) : undefined,
+    }));
+}
+
+async function callJson(name: string, args: unknown) {
+  const result = await call(name, args);
+  return { isError: result.isError, data: JSON.parse(result.content[0].text) };
+}
+
+const chatTask = {
+  id: "t17",
+  number: 17,
+  title: "(Maki) Chatting system",
+  status: "to-do",
+};
+
+describe("task creation", () => {
+  it("creates a minimal task in the first board column", async () => {
+    stubApi({ columns: ["intake", "done"] });
+
+    const { isError } = await callJson("create_task", {
+      projectId: "p1",
+      title: "Draft the rollout plan",
+    });
+
+    expect(isError).toBe(false);
+    expect(writes()).toEqual([
+      {
+        method: "POST",
+        path: "/api/task/p1",
+        body: {
+          title: "Draft the rollout plan",
+          description: "",
+          priority: "no-priority",
+          status: "intake",
+        },
+      },
+    ]);
+  });
+
+  it("does not attempt creation when a project has no columns", async () => {
+    stubApi({ columns: [] });
+
+    const { isError, data } = await callJson("create_task", {
+      projectId: "p1",
+      title: "Plan",
+    });
+
+    expect(isError).toBe(true);
+    expect(data.error).toContain("no columns");
+    expect(writes()).toEqual([]);
+  });
+
+  it.each(["to-do", "done", "archived", "planned"])(
+    "refuses an unlinked duplicate of a %s task",
+    async (status) => {
+      stubApi({ tasks: [{ ...chatTask, status }] });
+
+      const { isError, data } = await callJson("create_task", {
+        projectId: "p1",
+        title: "chatting  System!",
+      });
+
+      expect(isError).toBe(true);
+      expect(data.error).toContain("#17");
+      expect(writes()).toEqual([]);
+    },
+  );
+
+  it.each([
+    ["(Maki) Chatting system", "(Forge) Chatting system"],
+    ["Convert PDF to DOCX", "Convert DOCX to PDF"],
+    ["Build phase 1", "Build phase 2"],
+    ["Add C# support", "Add C++ support"],
+  ])("does not treat %s and %s as the same task", async (existing, title) => {
+    stubApi({ tasks: [{ ...chatTask, title: existing }] });
+
+    const { isError, data } = await callJson("create_task", {
+      projectId: "p1",
+      title,
+    });
+
+    expect(isError).toBe(false);
+    expect(data.similarTasks[0]).toMatchObject({
+      number: 17,
+      sameTitle: false,
+    });
+  });
+
+  it("allows a same-title task when asked explicitly", async () => {
+    stubApi({ tasks: [chatTask] });
+
+    const { isError } = await callJson("create_task", {
+      projectId: "p1",
+      title: chatTask.title,
+      allowDuplicate: true,
+    });
+
+    expect(isError).toBe(false);
+    expect(writes()[0]?.body).not.toHaveProperty("allowDuplicate");
+  });
+
+  it("links a follow-up in the right direction for each link type", async () => {
+    stubApi({ tasks: [chatTask] });
+
+    const { isError } = await callJson("create_task", {
+      projectId: "p1",
+      title: chatTask.title,
+      links: [
+        { taskId: "a", type: "related" },
+        { taskId: "b", type: "subtask_of" },
+        { taskId: "c", type: "blocks" },
+        { taskId: "d", type: "blocked_by" },
+      ],
+    });
+
+    expect(isError).toBe(false);
+    const relations = writes()
+      .filter(({ path }) => path === "/api/task-relation")
+      .map(({ body }) => body);
+    expect(relations).toEqual([
+      { sourceTaskId: "t101", targetTaskId: "a", relationType: "related" },
+      { sourceTaskId: "b", targetTaskId: "t101", relationType: "subtask" },
+      { sourceTaskId: "t101", targetTaskId: "c", relationType: "blocks" },
+      { sourceTaskId: "d", targetTaskId: "t101", relationType: "blocks" },
+    ]);
+  });
+
+  it("reuses palette tags by name and creates each missing tag once", async () => {
+    stubApi({
+      tags: [
+        { id: "copy", name: "bug", taskId: "other" },
+        { id: "palette-bug", name: "Bug", taskId: null },
+      ],
+    });
+
+    const { data } = await callJson("create_tasks", {
+      projectId: "p1",
+      tasks: [
+        { title: "First", tags: ["bug", "Testing"] },
+        { title: "Second", tags: ["BUG", "testing"] },
+      ],
+    });
+
+    expect(data.createdTags).toEqual(["Testing"]);
+    expect(writes().filter(({ path }) => path === "/api/tag")).toEqual([
+      {
+        method: "POST",
+        path: "/api/tag",
+        body: { name: "Testing", color: "#F59E0B", projectId: "p1" },
+      },
+    ]);
+    expect(
+      writes()
+        .filter(({ path }) => path.endsWith("/task"))
+        .map(({ path, body }) => [path, body.taskId]),
+    ).toEqual([
+      ["/api/tag/palette-bug/task", "t101"],
+      ["/api/tag/new-Testing/task", "t101"],
+      ["/api/tag/palette-bug/task", "t102"],
+      ["/api/tag/new-Testing/task", "t102"],
+    ]);
+  });
+
+  it("reports tag and link failures without hiding the created task", async () => {
+    stubApi({
+      fail: (_method, path) =>
+        path.startsWith("/api/tag") || path === "/api/task-relation",
+    });
+
+    const { isError, data } = await callJson("create_task", {
+      projectId: "p1",
+      title: "Plan",
+      tags: ["Bug"],
+      links: [{ taskId: "a", type: "related" }],
+    });
+
+    expect(isError).toBe(false);
+    expect(data.id).toBe("t101");
+    expect(data.warnings).toHaveLength(2);
+  });
+
+  it("reports each task of a batch and continues after a failure", async () => {
+    stubApi({
+      tasks: [chatTask],
+      fail: (_method, path, body) =>
+        path === "/api/task/p1" &&
+        (body as { title: string }).title === "Broken",
+    });
+
+    const { data } = await callJson("create_tasks", {
+      projectId: "p1",
+      tasks: [
+        { title: "New work" },
+        { title: "Broken" },
+        { title: "(Maki) Chatting system" },
+        { title: "new work" },
+        { title: "Last" },
+      ],
+    });
+
+    expect(
+      data.results.map(({ outcome }: { outcome: string }) => outcome),
+    ).toEqual(["created", "failed", "duplicate", "duplicate", "created"]);
+  });
+
+  it("does not create anything when the board cannot be checked", async () => {
+    stubApi({ fail: (_method, path) => path === "/api/task/tasks/p1" });
+
+    const { isError } = await callJson("create_task", {
+      projectId: "p1",
+      title: "Plan",
+    });
+
+    expect(isError).toBe(true);
+    expect(writes()).toEqual([]);
+  });
+});
+
+describe("board reading", () => {
+  it("finds similar wording across the whole board", async () => {
+    stubApi({
+      tasks: [
+        chatTask,
+        {
+          id: "t18",
+          number: 18,
+          title:
+            "Having a workspace chatting or messenger in the system to chat with co workers.",
+          status: "archived",
+        },
+        {
+          id: "t9",
+          number: 9,
+          title: "(Maki) Export in features",
+          status: "done",
+        },
+      ],
+    });
+
+    const { data } = await callJson("find_similar_tasks", {
+      projectId: "p1",
+      titles: ["(Maki) Add chat system", "Rotate API keys"],
+    });
+
+    expect(data.checkedTasks).toBe(3);
+    expect(
+      data.results[0].matches.map(({ number }: { number: number }) => number),
+    ).toEqual([17, 18]);
+    expect(data.results[1].matches).toEqual([]);
+  });
+
+  it("leaves descriptions out of a summary and does not forward the flag", async () => {
+    stubApi({
+      tasks: [
+        {
+          ...chatTask,
+          description: "A very long description",
+          labels: [{ name: "Feature" }],
+        },
+      ],
+    });
+
+    const { data } = await callJson("list_tasks", {
+      projectId: "p1",
+      limit: 5,
+      summary: true,
+    });
+
+    expect(lastRequest().url).toBe("http://api.test/api/task/tasks/p1?limit=5");
+    expect(data.tasks).toEqual([
+      {
+        id: "t17",
+        number: 17,
+        title: "(Maki) Chatting system",
+        status: "to-do",
+        tags: ["Feature"],
+        hasDescription: true,
+      },
+    ]);
+  });
+
+  it("does not repeat every task inside the brief's project", async () => {
+    apiFetch
+      .mockResolvedValueOnce(Response.json({ id: "p1", tasks: [{ id: "t1" }] }))
+      .mockResolvedValueOnce(Response.json({ data: {} }));
+
+    const { data } = await callJson("get_project_brief", { projectId: "p1" });
+
+    expect(data.project).toEqual({ id: "p1" });
+  });
+
+  it("reads a task with its labels, comments, and relations", async () => {
+    apiFetch.mockImplementation(async (url: string) =>
+      Response.json(new URL(url).pathname),
+    );
+
+    const { data } = await callJson("get_task", {
+      taskId: "t1",
+      includeContext: true,
+    });
+
+    expect(data).toEqual({
+      task: "/api/task/t1",
+      labels: "/api/label/task/t1",
+      comments: "/api/comment/t1",
+      relations: "/api/task-relation/t1",
+    });
+  });
+});
+
+describe("tag_tasks", () => {
+  it("tags each task once and reports the ones that failed", async () => {
+    stubApi({
+      tags: [{ id: "bug", name: "Bug", taskId: null }],
+      fail: (method, _path, body) =>
+        method === "PUT" && (body as { taskId: string }).taskId === "bad",
+    });
+
+    const { data } = await callJson("tag_tasks", {
+      projectId: "p1",
+      taskIds: ["a", "bad", "a"],
+      tags: ["bug", "Bug"],
+    });
+
+    expect(data.tagged).toEqual(["a"]);
+    expect(data.failed).toMatchObject([{ taskId: "bad" }]);
+    expect(writes()).toHaveLength(2);
+  });
+});
+
+describe("search", () => {
+  const params = () =>
+    Object.fromEntries(new URL(lastRequest().url).searchParams);
+
+  it("passes only the filters that were supplied", async () => {
+    await call("search", { q: "login bug", workspaceId: "ws1" });
+    expect(params()).toEqual({ q: "login bug", workspaceId: "ws1" });
+  });
+
+  it("finds the workspace of a project", async () => {
+    stubApi();
+    await call("search", {
+      q: "login",
+      type: "tasks",
+      projectId: "p1",
+      limit: 5,
+    });
+    expect(params()).toEqual({
+      q: "login",
+      type: "tasks",
+      projectId: "p1",
+      limit: "5",
+      workspaceId: "ws1",
+    });
+  });
+
+  it("searches every workspace when none is given", async () => {
+    apiFetch.mockImplementation(async (url: string) => {
+      const { pathname, searchParams } = new URL(url);
+      if (pathname === "/api/auth/organization/list") {
+        return Response.json([{ id: "low" }, { id: "high" }]);
+      }
+      const id = searchParams.get("workspaceId");
+      return Response.json({
+        results: [{ id, relevanceScore: id === "high" ? 3 : 1 }],
+      });
+    });
+
+    const { data } = await callJson("search", { q: "login" });
+
+    expect(data.results.map(({ id }: { id: string }) => id)).toEqual([
+      "high",
+      "low",
+    ]);
+  });
+});
+
+describe("shared behavior", () => {
+  it("marks reads as read-only and overwrites as destructive", () => {
+    const hints = new Map<string, unknown>();
+    registerMcpTools(
+      {
+        registerTool: (name, config) => hints.set(name, config.annotations),
+      },
+      "http://api.test",
+      "test-token",
+    );
+
+    const read = { readOnlyHint: true, destructiveHint: false };
+    const add = { readOnlyHint: false, destructiveHint: false };
+    const change = { readOnlyHint: false, destructiveHint: true };
+    expect(hints.get("find_similar_tasks")).toEqual(read);
+    expect(hints.get("search")).toEqual(read);
+    expect(hints.get("create_tasks")).toEqual(add);
+    expect(hints.get("tag_tasks")).toEqual(add);
+    expect(hints.get("update_task")).toEqual(change);
+    expect(hints.get("delete_task")).toEqual(change);
+    expect(hints.get("attach_label_to_task")).toEqual(change);
+  });
+
+  it("keeps the HTTP and stdio workflow copies identical", () => {
+    const read = (path: string) =>
+      readFileSync(new URL(`../../${path}`, import.meta.url), "utf8");
+    expect(read("packages/mcp/src/maki/task-workflows.ts")).toBe(
+      read("apps/api/src/mcp/task-workflows.ts"),
+    );
   });
 });

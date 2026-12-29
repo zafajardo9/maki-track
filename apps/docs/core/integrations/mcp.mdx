@@ -111,8 +111,10 @@ permissions.
 3. Use `get_project_brief` to read project details, board columns, and
    recent work in one call. Use `list_tasks` for filtered or additional
    pages before deciding which tasks still need to be created.
-4. Call `create_task` once for each agreed plan item. Only `projectId`
-   and `title` are required. By default, the task goes in the first
+4. Use `find_similar_tasks` to check the planned titles against existing
+   tasks, including done and archived ones.
+5. Call `create_tasks` with the agreed plan items, or `create_task` for a
+   single one. Only `projectId` and `title` are required. By default, the task goes in the first
    column in board order with no priority and an empty description.
    Supply a description, column slug, priority, or dates when the
    plan calls for them.
@@ -130,12 +132,12 @@ Both the HTTP endpoint and stdio package expose these tools:
 - Session: `whoami`, `list_workspaces`, `list_workspace_members`, `list_notifications`
 - Search: `search`
 - Projects: `list_projects`, `get_project`, `get_project_brief`, `create_project`, `update_project`, `list_project_columns`
-- Tasks: `list_tasks`, `get_task`, `create_task`, `update_task`, `delete_task`, `move_task`, `update_task_status`, `update_task_assignee`, `update_task_due_date`, `list_task_activity`
+- Tasks: `list_tasks`, `find_similar_tasks`, `get_task`, `create_task`, `create_tasks`, `update_task`, `delete_task`, `move_task`, `update_task_status`, `update_task_assignee`, `update_task_due_date`, `list_task_activity`
 - Time entries: `list_task_time_entries`, `get_time_entry`, `create_time_entry`, `update_time_entry`
 - Comments: `list_task_comments`, `create_task_comment`, `update_task_comment`, `delete_task_comment`
 - Labels: `list_workspace_labels`, `create_label`, `attach_label_to_task`, `detach_label_from_task`, `delete_label`
 - Task relations: `create_task_relation`, `get_task_relations`, `delete_task_relation`
-- Tags: `list_project_tags`, `create_tag`, `attach_tag_to_task`, `detach_tag_from_task`, `delete_tag`
+- Tags: `list_project_tags`, `create_tag`, `attach_tag_to_task`, `detach_tag_from_task`, `delete_tag`, `tag_tasks`
 
 Unlike workspace labels, a palette tag can be deleted through MCP — the blast
 radius is one project.
@@ -145,6 +147,30 @@ slugs it returns are exactly the values `create_task` and `update_task_status`
 accept. Likewise `list_workspace_members` resolves the user IDs the assignee
 tools expect. Time entries have no delete endpoint on the API, so there is no
 `delete_time_entry` tool.
+
+### Avoid duplicate tasks
+
+`create_task` and `create_tasks` refuse a title that already exists in the
+project. Capitals and punctuation are ignored. To create a follow-up such as a
+bug fix or retest, pass `links` to the original task. To create a separate task
+with the same title, pass `allowDuplicate: true`.
+
+This check applies to MCP tools only. The web app and REST API still accept
+tasks with the same title, and two requests sent at the same moment can both
+succeed.
+
+### Tag and link while creating
+
+Pass `tags` as names and `links` as task IDs with a type: `related`,
+`subtask_of`, `blocks`, or `blocked_by`. Missing tags are created. If a tag or
+link fails, the task is still created and the result includes `warnings`. Use
+`tag_tasks` to tag up to 50 existing tasks.
+
+### Read large boards
+
+Pass `summary: true` to `list_tasks` or `get_project_brief` to leave out
+descriptions. Pass `includeContext: true` to `get_task` to include its tags,
+labels, comments, and linked tasks.
 
 ## Debugging
 
