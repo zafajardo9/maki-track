@@ -9,7 +9,7 @@ It runs over stdio, signs in with Maki's device flow, and then calls the Maki AP
 ## Prerequisites
 
 - Node.js 24+
-- A running Maki API (for example `http://localhost:1337`) and web app (for device approval UI).
+- A Maki account on `https://maki.buildvault.live`, or a running self-hosted Maki API and web app (for device approval UI).
 
 Maki allows `maki-cli` and `maki-mcp` by default, so you usually do not need extra server configuration.
 
@@ -23,7 +23,7 @@ DEVICE_AUTH_CLIENT_IDS=maki-cli,maki-mcp,your-client-id
 
 | Variable | Description |
 |----------|-------------|
-| `MAKI_API_URL` | Maki API origin (default `http://localhost:1337`). Do not include `/api`. |
+| `MAKI_API_URL` | Maki API origin (default `https://maki.buildvault.live`; use `http://localhost:1337` for local development). Do not include `/api`. |
 | `MAKI_MCP_CLIENT_ID` | Device-flow client id (default `maki-mcp`). Must match `DEVICE_AUTH_CLIENT_IDS` on the server. |
 | `MAKI_API_KEY` | **Optional.** A Maki API key (create one under Settings → Account → Developer). When set, the server authenticates with it as a Bearer token and skips the interactive device flow. Use this for headless/Docker setups. |
 
@@ -118,11 +118,11 @@ For headless or sandboxed environments where opening a browser is impractical, s
 - Session: `whoami`, `list_workspaces`, `list_workspace_members`, `list_notifications`
 - Search: `search`
 - Projects: `list_projects`, `get_project`, `get_project_brief`, `create_project`, `update_project`, `list_project_columns`
-- Tasks: `list_tasks`, `get_task`, `create_task`, `update_task`, `delete_task`, `move_task`, `update_task_status`, `update_task_assignee`, `update_task_due_date`, `list_task_activity`
+- Tasks: `list_tasks`, `find_similar_tasks`, `get_task`, `create_task`, `create_tasks`, `update_task`, `delete_task`, `move_task`, `update_task_status`, `update_task_assignee`, `update_task_due_date`, `list_task_activity`
 - Time entries: `list_task_time_entries`, `get_time_entry`, `create_time_entry`, `update_time_entry`
 - Comments: `list_task_comments`, `create_task_comment`, `update_task_comment`, `delete_task_comment`
 - Labels: `list_workspace_labels`, `create_label`, `attach_label_to_task`, `detach_label_from_task`, `delete_label`
-- Tags: `list_project_tags`, `create_tag`, `attach_tag_to_task`, `detach_tag_from_task`, `delete_tag`
+- Tags: `list_project_tags`, `create_tag`, `attach_tag_to_task`, `detach_tag_from_task`, `delete_tag`, `tag_tasks`
 - Task relations: `create_task_relation`, `get_task_relations`, `delete_task_relation`
 
 Call `list_project_columns` before setting a status: the column slugs it

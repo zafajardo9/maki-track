@@ -18,7 +18,7 @@
 			"environmentVariables": [
 				{
 					"name": "MAKI_API_URL",
-					"description": "Base URL of your Maki API (defaults to http://localhost:1337)",
+					"description": "Base URL of your Maki API (defaults to https://maki.buildvault.live)",
 					"isRequired": false,
 					"format": "string",
 					"isSecret": false

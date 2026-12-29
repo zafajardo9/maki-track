@@ -26,6 +26,7 @@ import {
   clientRegistrationSchema,
   oauthErrorSchema,
 } from "./schemas";
+import { MCP_INSTRUCTIONS } from "./task-workflows";
 import { registerMcpTools, toMcpToolRegistrar } from "./tools";
 
 const publicApiUrl = (process.env.MAKI_API_URL || "http://localhost:1337")
@@ -45,10 +46,13 @@ type McpSession = {
 const sessions = new Map<string, McpSession>();
 
 function createMcpServerForUser(token: string): LegacyMcpServer {
-  const server = new LegacyMcpServer({
-    name: "maki-mcp",
-    version: "1.0.0",
-  });
+  const server = new LegacyMcpServer(
+    {
+      name: "maki-mcp",
+      version: "1.0.0",
+    },
+    { instructions: MCP_INSTRUCTIONS },
+  );
   registerMcpTools(toMcpToolRegistrar(server), internalApiUrl, token);
   return server;
 }

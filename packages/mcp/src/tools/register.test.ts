@@ -88,12 +88,19 @@ describe("registerTools", () => {
     registerTools(server as never, { client: { json: vi.fn() } as never });
 
     const schema = tools.get("list_tasks")?.config.inputSchema;
-    expect(() => schema?.parse({ projectId: "p1", limit: 201 })).toThrow();
+    expect(() => schema?.parse({ projectId: "p1", limit: 101 })).toThrow();
   });
 
   it("accepts explicit placement and fills missing task fields", async () => {
     const { server, tools } = createServerMock();
-    const client = { json: vi.fn().mockResolvedValue({ id: "task-1" }) };
+    const client = {
+      json: vi
+        .fn()
+        .mockResolvedValueOnce({
+          data: { columns: [], archivedTasks: [], plannedTasks: [] },
+        })
+        .mockResolvedValueOnce({ id: "task-1" }),
+    };
     registerTools(server as never, { client: client as never });
 
     const args = { projectId: "p1", title: "Plan", status: "backlog" };
@@ -102,11 +109,11 @@ describe("registerTools", () => {
     const result = await tool?.handler(args);
 
     expect(result?.isError).toBeFalsy();
-    expect(client.json).toHaveBeenCalledExactlyOnceWith("/api/task/p1", {
+    expect(client.json).toHaveBeenLastCalledWith("/api/task/p1", {
       method: "POST",
       body: expect.any(String),
     });
-    expect(JSON.parse(client.json.mock.calls[0][1].body)).toEqual({
+    expect(JSON.parse(client.json.mock.calls[1][1].body)).toEqual({
       title: "Plan",
       status: "backlog",
       description: "",
