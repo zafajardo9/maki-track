@@ -18,6 +18,7 @@ import activity from "./activity";
 import { auth } from "./auth";
 import { organizationRoutes } from "./auth-openapi";
 import billing from "./billing";
+import chat from "./chat";
 import column from "./column";
 import comment from "./comment";
 import config from "./config";
@@ -574,6 +575,7 @@ export function createApp() {
   const billingApi = api.route("/billing", billing);
   const projectApi = api.route("/project", project);
   const taskApi = api.route("/task", task);
+  const chatApi = api.route("/chat", chat);
   const columnApi = api.route("/column", column);
   const activityApi = api.route("/activity", activity);
   const commentApi = api.route("/comment", comment);
@@ -752,6 +754,7 @@ export function createApp() {
     injectWebSocket,
     activityApi,
     billingApi,
+    chatApi,
     columnApi,
     commentApi,
     configApi,
@@ -870,6 +873,7 @@ const {
   injectWebSocket,
   activityApi,
   billingApi,
+  chatApi,
   columnApi,
   commentApi,
   configApi,
@@ -912,6 +916,7 @@ export type AppType =
   | typeof configApi
   | typeof projectApi
   | typeof taskApi
+  | typeof chatApi
   | typeof columnApi
   | typeof activityApi
   | typeof commentApi

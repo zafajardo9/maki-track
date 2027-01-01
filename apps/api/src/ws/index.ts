@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import type { WSContext } from "hono/ws";
+import { getConversationAudience } from "../chat/access";
 import db from "../database";
 import { workspaceUserTable } from "../database/schema";
 import { subscribeToEvent } from "../events";
@@ -389,6 +390,29 @@ subscribeToEvent<{ notificationId: string; userId: string }>(
   async (data) => {
     if (data.userId) {
       broadcastToUser(data.userId, { type: "NOTIFICATION_CREATED" });
+    }
+  },
+);
+
+subscribeToEvent<{
+  workspaceId: string;
+  conversationId: string;
+  messageId: string;
+  senderId: string;
+  createdAt: string;
+}>(
+  "chat.message_created",
+  async ({ workspaceId, conversationId, messageId, senderId, createdAt }) => {
+    // Resolved per message, so a removed member's open sockets stop receiving.
+    for (const userId of await getConversationAudience(conversationId)) {
+      broadcastToUser(userId, {
+        type: "CHAT_MESSAGE_CREATED",
+        workspaceId,
+        conversationId,
+        messageId,
+        senderId,
+        createdAt,
+      });
     }
   },
 );

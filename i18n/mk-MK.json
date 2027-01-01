@@ -1347,7 +1347,8 @@
 			"invitations": "Покани",
 			"more": "Повеќе",
 			"backToBoard": "Назад на табла",
-			"announcements": "Announcements"
+			"announcements": "Announcements",
+			"chat": "Chat"
 		},
 		"projectList": {
 			"viewProject": "Погледни проект",
@@ -2399,5 +2400,66 @@
 		"previousPage": "Previous",
 		"nextPage": "Next",
 		"pageOf": "Page {{page}} of {{totalPages}}"
+	},
+	"chat": {
+		"composer": {
+			"directLabel": "Private message to {{name}}",
+			"discard": "Discard",
+			"failed": "Not sent",
+			"hint": "Enter to send, Shift+Enter for a new line",
+			"peerLeft": "{{name}} is no longer in this workspace, so you can only read this chat.",
+			"remaining": "{{value}} characters left",
+			"retry": "Retry",
+			"send": "Send",
+			"sending": "Sending",
+			"sharedLabel": "Message everyone in {{name}}",
+			"tooLong": "{{value}} characters over the limit of {{limit}}"
+		},
+		"conversation": {
+			"back": "Back to conversations",
+			"directAudience": "Only you and {{name}} can read this chat.",
+			"directEmpty": "Send a private message to {{name}}",
+			"history": "Messages in {{name}}",
+			"incoming": "New message from {{name}}",
+			"jumpToLatest": "Jump to latest",
+			"jumpToNew": "New messages",
+			"loadError": "Couldn't load messages.",
+			"loading": "Loading messages",
+			"loadingOlder": "Loading older messages",
+			"loadOlder": "Load older messages",
+			"loadOlderError": "Couldn't load older messages.",
+			"noAccessDescription": "Only current members of this workspace can read its chat.",
+			"noAccessTitle": "You can't use chat here",
+			"offline": "You're offline. New messages will appear when you reconnect.",
+			"openShared": "Open workspace chat",
+			"refreshError": "Couldn't check for new messages.",
+			"sharedAudience": "Everyone in this workspace can read this chat.",
+			"sharedEmpty": "No messages yet. Ask your team a question.",
+			"tryAgain": "Try again",
+			"unavailableDescription": "It may not exist, or you may not have access to it.",
+			"unavailableTitle": "This chat isn't available"
+		},
+		"errors": {
+			"openDirect": "Couldn't open the chat. That person may no longer be in this workspace."
+		},
+		"list": {
+			"directMessages": "Direct messages",
+			"empty": "No direct messages yet.",
+			"label": "Conversations",
+			"newMessage": "New message",
+			"newMessages": "New messages"
+		},
+		"members": {
+			"message": "Message {{name}}"
+		},
+		"newMessage": {
+			"description": "Choose a coworker. Only the two of you can read the chat.",
+			"loadError": "Couldn't load coworkers.",
+			"noCoworkers": "There is nobody else in this workspace yet.",
+			"noMatches": "No coworkers match your search.",
+			"search": "Search coworkers",
+			"title": "New message"
+		},
+		"pageTitle": "Chat"
 	}
 }

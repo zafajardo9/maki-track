@@ -1,0 +1,573 @@
+import { randomUUID } from "node:crypto";
+import { and, eq } from "drizzle-orm";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import openDirectConversation from "../../apps/api/src/chat/controllers/open-direct-conversation";
+import db, { schema } from "../../apps/api/src/database";
+import { publishEvent } from "../../apps/api/src/events";
+import { createApp } from "../../apps/api/src/index";
+import {
+  addUserConnection,
+  initializeWebSocketAdapter,
+  removeUserConnection,
+  shutdownWebSocketAdapter,
+} from "../../apps/api/src/ws";
+import { mockAnonymousSession, mockAuthenticatedSession } from "./helpers/auth";
+import { resetTestDatabase } from "./helpers/database";
+import {
+  createProjectFixture,
+  createWorkspaceMember,
+} from "./helpers/fixtures";
+
+type User = typeof schema.userTable.$inferSelect;
+type Conversation = {
+  id: string;
+  kind: "shared" | "direct";
+  peer: { id: string | null; name: string } | null;
+  canSend: boolean;
+  hasUnread: boolean;
+};
+type Message = {
+  id: string;
+  body: string;
+  senderId: string | null;
+  senderName: string;
+  requestId: string | null;
+  createdAt: string;
+};
+type Page = { messages: Message[]; hasMore: boolean };
+
+async function join(workspaceId: string, userId: string, role = "member") {
+  await db.insert(schema.workspaceUserTable).values({
+    workspaceId,
+    userId,
+    role,
+    joinedAt: new Date(),
+  });
+}
+
+async function leave(workspaceId: string, userId: string) {
+  await db
+    .delete(schema.workspaceUserTable)
+    .where(
+      and(
+        eq(schema.workspaceUserTable.workspaceId, workspaceId),
+        eq(schema.workspaceUserTable.userId, userId),
+      ),
+    );
+}
+
+async function fixture() {
+  const alice = await createWorkspaceMember({
+    userName: "Alice",
+    role: "owner",
+  });
+  const workspaceId = alice.workspace.id;
+  const bob = await createWorkspaceMember({ userName: "Bob" });
+  const carol = await createWorkspaceMember({ userName: "Carol" });
+  const outsider = await createWorkspaceMember({ userName: "Oscar" });
+  await join(workspaceId, bob.user.id, "viewer");
+  await join(workspaceId, carol.user.id, "admin");
+
+  const { app } = createApp();
+  // Sessions are mocked globally, so each call signs in right before sending.
+  const as =
+    (user: User | null) =>
+    (path: string, method = "GET", body?: unknown) => {
+      if (user) mockAuthenticatedSession(user as never);
+      else mockAnonymousSession();
+      return app.request(`/api${path}`, {
+        method,
+        headers: { "content-type": "application/json" },
+        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+      });
+    };
+
+  return {
+    workspaceId,
+    alice: alice.user,
+    bob: bob.user,
+    carol: carol.user,
+    outsider: outsider.user,
+    bobWorkspaceId: bob.workspace.id,
+    as,
+  };
+}
+
+type Fixture = Awaited<ReturnType<typeof fixture>>;
+
+async function list(f: Fixture, user: User, workspaceId = f.workspaceId) {
+  const response = await f.as(user)(`/chat/${workspaceId}/conversations`);
+  expect(response.status).toBe(200);
+  return (await response.json()) as {
+    shared: Conversation;
+    direct: Conversation[];
+  };
+}
+
+async function open(
+  f: Fixture,
+  user: User,
+  peer: User,
+  workspaceId = f.workspaceId,
+) {
+  const response = await f.as(user)(`/chat/${workspaceId}/direct`, "POST", {
+    userId: peer.id,
+  });
+  expect(response.status).toBe(200);
+  return (await response.json()) as Conversation;
+}
+
+function send(
+  f: Fixture,
+  user: User,
+  conversationId: string,
+  body: string,
+  requestId: string = randomUUID(),
+  workspaceId = f.workspaceId,
+) {
+  return f.as(user)(
+    `/chat/${workspaceId}/conversations/${conversationId}/messages`,
+    "POST",
+    { body, requestId },
+  );
+}
+
+async function history(
+  f: Fixture,
+  user: User,
+  conversationId: string,
+  query = "",
+) {
+  const response = await f.as(user)(
+    `/chat/${f.workspaceId}/conversations/${conversationId}/messages${query}`,
+  );
+  expect(response.status).toBe(200);
+  return (await response.json()) as Page;
+}
+
+function listen(userId: string) {
+  const socket = { send: vi.fn(), close: vi.fn(), readyState: 1 };
+  const connection = addUserConnection(userId, socket as never);
+  return {
+    events: () =>
+      socket.send.mock.calls
+        .map(([payload]) => JSON.parse(payload as string))
+        .filter((event) => event.type === "CHAT_MESSAGE_CREATED"),
+    raw: () => socket.send.mock.calls.map(([payload]) => payload).join("\n"),
+    close: () => removeUserConnection(userId, connection),
+  };
+}
+
+describe("Workspace chat", () => {
+  beforeEach(resetTestDatabase);
+  afterEach(async () => {
+    await shutdownWebSocketAdapter();
+    vi.unstubAllEnvs();
+  });
+
+  it("gives every role one shared room with persistent history", async () => {
+    const f = await fixture();
+    // First visits at the same moment must not create two rooms.
+    const rooms = await Promise.all([list(f, f.alice), list(f, f.alice)]);
+    const room = rooms[0].shared.id;
+    expect(rooms[1].shared.id).toBe(room);
+    expect((await list(f, f.bob)).shared.id).toBe(room);
+
+    expect((await send(f, f.alice, room, "Who can review?")).status).toBe(200);
+    // Bob is a viewer: chatting does not require project editing rights.
+    expect((await send(f, f.bob, room, "I can\nafter lunch")).status).toBe(200);
+
+    const page = await history(f, f.carol, room);
+    expect(page.messages.map((m) => [m.senderName, m.body])).toEqual([
+      ["Alice", "Who can review?"],
+      ["Bob", "I can\nafter lunch"],
+    ]);
+    expect(page.hasMore).toBe(false);
+    // Request IDs belong to the sender.
+    expect(page.messages.every((m) => m.requestId === null)).toBe(true);
+
+    await join(f.workspaceId, f.outsider.id);
+    expect((await history(f, f.outsider, room)).messages).toHaveLength(2);
+  });
+
+  it("keeps one direct conversation per pair, even when opened from both ends at once", async () => {
+    const f = await fixture();
+    // Called directly: the mocked session cannot hold two users at once.
+    const opened = await Promise.all(
+      Array.from({ length: 10 }, (_, index) =>
+        index % 2
+          ? openDirectConversation(f.alice.id, f.workspaceId, f.bob.id)
+          : openDirectConversation(f.bob.id, f.workspaceId, f.alice.id),
+      ),
+    );
+    expect(new Set(opened.map((c) => c.id)).size).toBe(1);
+    const id = opened[0].id;
+    expect(
+      await db.$count(
+        schema.chatConversationTable,
+        eq(schema.chatConversationTable.kind, "direct"),
+      ),
+    ).toBe(1);
+
+    // Nothing is announced to Bob until Alice writes.
+    expect((await list(f, f.bob)).direct).toEqual([]);
+    expect((await send(f, f.alice, id, "Hi Bob")).status).toBe(200);
+    expect((await send(f, f.bob, id, "Hi Alice")).status).toBe(200);
+
+    expect((await list(f, f.bob)).direct).toMatchObject([
+      { id, peer: { id: f.alice.id, name: "Alice" }, canSend: true },
+    ]);
+    expect((await list(f, f.alice)).direct).toMatchObject([
+      { id, peer: { id: f.bob.id, name: "Bob" } },
+    ]);
+    expect((await open(f, f.bob, f.alice)).id).toBe(id);
+    expect((await history(f, f.bob, id)).messages.map((m) => m.body)).toEqual([
+      "Hi Bob",
+      "Hi Alice",
+    ]);
+  });
+
+  it("accepts mixed-case user IDs, which databases and JavaScript can order differently", async () => {
+    const f = await fixture();
+    const ids = ["aaa", "BBB", "ccc", "DDD"];
+    await db.insert(schema.userTable).values(
+      ids.map((id) => ({
+        id,
+        name: id,
+        email: `${id}@example.com`,
+        emailVerified: true,
+      })),
+    );
+    for (const id of ids) {
+      await join(f.workspaceId, id);
+      await open(f, f.alice, { id } as User);
+    }
+  });
+
+  it("hides a private conversation from a nonparticipating admin and instance admin", async () => {
+    const f = await fixture();
+    const { id } = await open(f, f.alice, f.bob);
+    const sent = (await (
+      await send(f, f.alice, id, "Just us")
+    ).json()) as Message;
+    await db
+      .update(schema.userTable)
+      .set({ role: "admin" })
+      .where(eq(schema.userTable.id, f.carol.id));
+
+    expect((await list(f, f.carol)).direct).toEqual([]);
+    const carol = f.as(f.carol);
+    const base = `/chat/${f.workspaceId}/conversations/${id}`;
+    const attempts = [
+      await carol(base),
+      await carol(`${base}/messages`),
+      await carol(`${base}/messages?after=${sent.id}`),
+      await carol(`${base}/messages`, "POST", {
+        body: "Let me in",
+        requestId: randomUUID(),
+      }),
+      await carol(`${base}/read`, "PUT", { messageId: sent.id }),
+    ];
+    for (const response of attempts) {
+      expect(response.status).toBe(404);
+      expect(await response.text()).not.toContain("Just us");
+    }
+
+    // A private message ID is not usable as a cursor in the shared room.
+    const room = (await list(f, f.carol)).shared.id;
+    expect(
+      (
+        await carol(
+          `/chat/${f.workspaceId}/conversations/${room}/messages?before=${sent.id}`,
+        )
+      ).status,
+    ).toBe(400);
+    expect((await history(f, f.alice, id)).messages).toHaveLength(1);
+  });
+
+  it("refuses nonmembers, instance admins outside the workspace, and public visitors", async () => {
+    const f = await fixture();
+    const room = (await list(f, f.alice)).shared.id;
+    const { project } = await createProjectFixture({
+      workspaceId: f.workspaceId,
+    });
+    await db
+      .update(schema.projectTable)
+      .set({ isPublic: true })
+      .where(eq(schema.projectTable.id, project.id));
+
+    const paths = [
+      `/chat/${f.workspaceId}/conversations`,
+      `/chat/${f.workspaceId}/conversations/${room}`,
+      `/chat/${f.workspaceId}/conversations/${room}/messages`,
+    ];
+    for (const path of paths) {
+      expect((await f.as(f.outsider)(path)).status).toBe(403);
+      expect((await f.as(null)(path)).status).toBe(401);
+    }
+    expect((await send(f, f.outsider, room, "hello")).status).toBe(403);
+
+    await db
+      .update(schema.userTable)
+      .set({ role: "admin" })
+      .where(eq(schema.userTable.id, f.outsider.id));
+    for (const path of paths) {
+      expect((await f.as(f.outsider)(path)).status).toBe(403);
+    }
+    expect((await send(f, f.outsider, room, "hello")).status).toBe(403);
+  });
+
+  it("isolates workspaces, including for the same pair", async () => {
+    const f = await fixture();
+    await join(f.bobWorkspaceId, f.alice.id);
+    const first = await open(f, f.alice, f.bob);
+    const second = await open(f, f.alice, f.bob, f.bobWorkspaceId);
+    expect(second.id).not.toBe(first.id);
+
+    await send(f, f.alice, first.id, "Workspace one");
+    // A real conversation ID does not resolve under another workspace.
+    expect(
+      (
+        await send(
+          f,
+          f.alice,
+          first.id,
+          "Wrong place",
+          randomUUID(),
+          f.bobWorkspaceId,
+        )
+      ).status,
+    ).toBe(404);
+    expect((await list(f, f.bob, f.bobWorkspaceId)).direct).toEqual([]);
+    expect((await list(f, f.bob)).direct).toHaveLength(1);
+  });
+
+  it("only opens direct chats with other current members", async () => {
+    const f = await fixture();
+    const alice = f.as(f.alice);
+    const direct = (userId: string) =>
+      alice(`/chat/${f.workspaceId}/direct`, "POST", { userId });
+    expect((await direct(f.outsider.id)).status).toBe(404);
+    expect((await direct("nobody")).status).toBe(404);
+    expect((await direct(f.alice.id)).status).toBe(400);
+  });
+
+  it("stores a retried send once and never in another conversation", async () => {
+    const f = await fixture();
+    const room = (await list(f, f.alice)).shared.id;
+    const { id } = await open(f, f.alice, f.bob);
+    const requestId = randomUUID();
+
+    const responses = await Promise.all(
+      Array.from({ length: 5 }, () =>
+        send(f, f.alice, id, "Only once", requestId),
+      ),
+    );
+    const stored = (await Promise.all(
+      responses.map((response) => response.json()),
+    )) as Message[];
+    expect(new Set(stored.map((m) => m.id)).size).toBe(1);
+    expect(stored[0].requestId).toBe(requestId);
+
+    expect((await send(f, f.alice, room, "Only once", requestId)).status).toBe(
+      409,
+    );
+    expect((await send(f, f.alice, id, "Different", requestId)).status).toBe(
+      409,
+    );
+    expect((await history(f, f.alice, room)).messages).toEqual([]);
+    expect((await history(f, f.alice, id)).messages).toHaveLength(1);
+
+    // Request IDs are scoped to the sender, not global.
+    expect((await send(f, f.bob, id, "Mine", requestId)).status).toBe(200);
+  });
+
+  it("validates message text", async () => {
+    const f = await fixture();
+    const room = (await list(f, f.alice)).shared.id;
+    expect((await send(f, f.alice, room, " \n\t ")).status).toBe(400);
+    expect((await send(f, f.alice, room, "a".repeat(4001))).status).toBe(400);
+    expect((await send(f, f.alice, room, "a\0b")).status).toBe(400);
+    expect((await send(f, f.alice, room, "a".repeat(4000))).status).toBe(200);
+    const markup = "<img src=x onerror=alert(1)> https://example.com";
+    expect((await send(f, f.alice, room, markup)).status).toBe(200);
+    expect((await history(f, f.alice, room)).messages.at(-1)?.body).toBe(
+      markup,
+    );
+  });
+
+  it("pages history and catches up without gaps, even for simultaneous sends", async () => {
+    const f = await fixture();
+    const room = (await list(f, f.alice)).shared.id;
+    const responses = await Promise.all(
+      Array.from({ length: 25 }, (_, index) =>
+        send(f, f.alice, room, `Message ${index}`),
+      ),
+    );
+    expect(responses.every((response) => response.status === 200)).toBe(true);
+
+    const all = (await history(f, f.bob, room)).messages;
+    expect(all).toHaveLength(25);
+    const times = all.map((m) => m.createdAt);
+    expect(new Set(times).size).toBe(25);
+    expect([...times].sort()).toEqual(times);
+
+    const older: string[] = [];
+    let cursor = "";
+    for (;;) {
+      const page = await history(
+        f,
+        f.bob,
+        room,
+        `?limit=10${cursor && `&before=${cursor}`}`,
+      );
+      older.unshift(...page.messages.map((m) => m.id));
+      if (!page.hasMore) break;
+      cursor = page.messages[0].id;
+    }
+    expect(older).toEqual(all.map((m) => m.id));
+
+    const missed = await history(
+      f,
+      f.bob,
+      room,
+      `?after=${all[4].id}&limit=10`,
+    );
+    expect(missed.hasMore).toBe(true);
+    expect(missed.messages.map((m) => m.id)).toEqual(
+      all.slice(5, 15).map((m) => m.id),
+    );
+    const bob = f.as(f.bob);
+    expect(
+      (
+        await bob(
+          `/chat/${f.workspaceId}/conversations/${room}/messages?before=${all[1].id}&after=${all[0].id}`,
+        )
+      ).status,
+    ).toBe(400);
+  });
+
+  it("tracks new messages privately per member", async () => {
+    const f = await fixture();
+    const room = (await list(f, f.alice)).shared.id;
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    const first = (await (
+      await send(f, f.alice, room, "One")
+    ).json()) as Message;
+    const second = (await (
+      await send(f, f.alice, room, "Two")
+    ).json()) as Message;
+    expect((await list(f, f.alice)).shared.hasUnread).toBe(false);
+    expect((await list(f, f.bob)).shared.hasUnread).toBe(true);
+
+    const read = (messageId: string) =>
+      f.as(f.bob)(`/chat/${f.workspaceId}/conversations/${room}/read`, "PUT", {
+        messageId,
+      });
+    expect((await read(first.id)).status).toBe(200);
+    expect((await list(f, f.bob)).shared.hasUnread).toBe(true);
+    expect((await read(second.id)).status).toBe(200);
+    expect((await list(f, f.bob)).shared.hasUnread).toBe(false);
+    // A slower tab cannot move the position backwards.
+    await read(first.id);
+    expect((await list(f, f.bob)).shared.hasUnread).toBe(false);
+    expect((await list(f, f.carol)).shared.hasUnread).toBe(true);
+    expect((await read("missing")).status).toBe(404);
+  });
+
+  it("stops access and new sends when a participant leaves, and resumes on return", async () => {
+    const f = await fixture();
+    const room = (await list(f, f.alice)).shared.id;
+    const { id } = await open(f, f.alice, f.bob);
+    await send(f, f.alice, id, "Before");
+    await leave(f.workspaceId, f.bob.id);
+
+    for (const conversation of [room, id]) {
+      expect(
+        (
+          await f.as(f.bob)(
+            `/chat/${f.workspaceId}/conversations/${conversation}/messages`,
+          )
+        ).status,
+      ).toBe(403);
+      expect((await send(f, f.bob, conversation, "Still here")).status).toBe(
+        403,
+      );
+    }
+
+    expect((await send(f, f.alice, id, "Anyone?")).status).toBe(403);
+    expect((await list(f, f.alice)).direct).toMatchObject([
+      { id, canSend: false, peer: { name: "Bob" } },
+    ]);
+    expect((await history(f, f.alice, id)).messages).toHaveLength(1);
+
+    await join(f.workspaceId, f.bob.id);
+    expect((await open(f, f.bob, f.alice)).id).toBe(id);
+    expect((await history(f, f.bob, id)).messages).toHaveLength(1);
+  });
+
+  it("keeps messages attributable after an account is deleted", async () => {
+    const f = await fixture();
+    const room = (await list(f, f.alice)).shared.id;
+    const { id } = await open(f, f.alice, f.bob);
+    await send(f, f.bob, room, "In the room");
+    await send(f, f.bob, id, "In private");
+    await db.delete(schema.userTable).where(eq(schema.userTable.id, f.bob.id));
+
+    for (const conversation of [room, id]) {
+      expect((await history(f, f.alice, conversation)).messages).toMatchObject([
+        { senderId: null, senderName: "Bob" },
+      ]);
+    }
+    expect((await list(f, f.alice)).direct).toMatchObject([
+      { id, canSend: false, peer: { id: null, name: "Bob" } },
+    ]);
+    expect((await send(f, f.alice, id, "Hello?")).status).toBe(403);
+  });
+
+  it("delivers identifiers only to the people allowed to read them", async () => {
+    const f = await fixture();
+    await initializeWebSocketAdapter();
+    const room = (await list(f, f.alice)).shared.id;
+    const { id } = await open(f, f.alice, f.bob);
+    const [alice, bob, carol, outsider] = [
+      f.alice,
+      f.bob,
+      f.carol,
+      f.outsider,
+    ].map((user) => listen(user.id));
+
+    await send(f, f.alice, id, "Private text");
+    await vi.waitFor(() => {
+      expect(alice.events()).toHaveLength(1);
+      expect(bob.events()).toHaveLength(1);
+    });
+    await send(f, f.bob, room, "Room text");
+    await vi.waitFor(() => expect(carol.events()).toHaveLength(1));
+    expect(carol.events()[0].conversationId).toBe(room);
+    expect(outsider.events()).toHaveLength(0);
+    for (const socket of [alice, bob, carol]) {
+      expect(socket.raw()).not.toContain("text");
+    }
+    expect(carol.raw()).not.toContain(id);
+
+    // Bob's socket stays open after removal but receives nothing more.
+    await leave(f.workspaceId, f.bob.id);
+    const before = bob.events().length;
+    await send(f, f.alice, room, "After removal");
+    await vi.waitFor(() => expect(carol.events()).toHaveLength(2));
+    await publishEvent("chat.message_created", {
+      workspaceId: f.workspaceId,
+      conversationId: id,
+      messageId: "late",
+      senderId: f.alice.id,
+      createdAt: new Date().toISOString(),
+    });
+    await vi.waitFor(() =>
+      expect(alice.events().some((e) => e.messageId === "late")).toBe(true),
+    );
+    expect(bob.events()).toHaveLength(before);
+
+    for (const socket of [alice, bob, carol, outsider]) socket.close();
+  });
+});

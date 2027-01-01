@@ -3,11 +3,13 @@ import {
   CopyIcon,
   EllipsisIcon,
   MailIcon,
+  MessageSquareIcon,
   ShieldIcon,
   TrashIcon,
 } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import useMessageCoworker from "@/hooks/mutations/chat/use-message-coworker";
 import useCancelInvitation from "@/hooks/mutations/workspace-user/use-cancel-invitation";
 import useDeleteWorkspaceUser from "@/hooks/mutations/workspace-user/use-delete-workspace-user";
 import useUpdateWorkspaceUserRole from "@/hooks/mutations/workspace-user/use-update-workspace-user-role";
@@ -104,6 +106,8 @@ function MembersTable({ workspaceId, invitations, users }: Props) {
   const { mutateAsync: cancelInvitation, isPending: isCancelling } =
     useCancelInvitation();
   const { mutateAsync: updateMemberRole } = useUpdateWorkspaceUserRole();
+  const { mutate: messageCoworker, isPending: isOpeningChat } =
+    useMessageCoworker(workspaceId);
   const { copy: copyInvitationLink } = useCopyInvitationLink();
   const { data: allWorkspaceRoles = [] } = useWorkspaceRoles(workspaceId);
   const { canManageTeam, canRemoveMembers, canInviteUsers } =
@@ -293,28 +297,49 @@ function MembersTable({ workspaceId, invitations, users }: Props) {
                   {member.createdAt ? formatDateMedium(member.createdAt) : "–"}
                 </TableCell>
                 <TableCell className="pe-6 py-3 text-right">
-                  {!isSelf && canRemove ? (
-                    <Menu>
-                      <MenuTrigger
-                        render={
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            className="h-8 w-8 text-muted-foreground"
-                            aria-label={t("team:membersTable.ariaRemoveMember")}
-                          />
-                        }
+                  <div className="flex items-center justify-end gap-1">
+                    {!isSelf ? (
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className="h-8 w-8 text-muted-foreground"
+                        disabled={isOpeningChat}
+                        aria-label={t("chat:members.message", {
+                          name: member.user.name,
+                        })}
+                        title={t("chat:members.message", {
+                          name: member.user.name,
+                        })}
+                        onClick={() => messageCoworker(member.userId)}
                       >
-                        <EllipsisIcon className="size-4" />
-                      </MenuTrigger>
-                      <MenuPopup align="end">
-                        <MenuItem onClick={() => setMemberToDelete(member)}>
-                          <TrashIcon className="size-4" />
-                          {t("team:membersTable.removeMember")}
-                        </MenuItem>
-                      </MenuPopup>
-                    </Menu>
-                  ) : null}
+                        <MessageSquareIcon className="size-4" />
+                      </Button>
+                    ) : null}
+                    {!isSelf && canRemove ? (
+                      <Menu>
+                        <MenuTrigger
+                          render={
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              className="h-8 w-8 text-muted-foreground"
+                              aria-label={t(
+                                "team:membersTable.ariaRemoveMember",
+                              )}
+                            />
+                          }
+                        >
+                          <EllipsisIcon className="size-4" />
+                        </MenuTrigger>
+                        <MenuPopup align="end">
+                          <MenuItem onClick={() => setMemberToDelete(member)}>
+                            <TrashIcon className="size-4" />
+                            {t("team:membersTable.removeMember")}
+                          </MenuItem>
+                        </MenuPopup>
+                      </Menu>
+                    ) : null}
+                  </div>
                 </TableCell>
               </TableRow>
             );

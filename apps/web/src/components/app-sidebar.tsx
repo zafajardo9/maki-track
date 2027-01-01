@@ -18,12 +18,17 @@ import { WorkspaceSwitcher } from "@/components/workspace-switcher";
 import { shortcuts } from "@/constants/shortcuts";
 import useActiveWorkspace from "@/hooks/queries/workspace/use-active-workspace";
 import { useRegisterShortcuts } from "@/hooks/use-keyboard-shortcuts";
+import { useUserWebSocket } from "@/hooks/use-user-websocket";
 import Search from "./search";
 
 export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
   const { toggleSidebar } = useSidebar();
   const { t } = useTranslation();
   const { data: workspace } = useActiveWorkspace();
+
+  // Mounted here rather than inside the sidebar: on small screens its contents
+  // only exist while it is open, which would stop all user-scoped updates.
+  useUserWebSocket();
 
   useRegisterShortcuts({
     modifierShortcuts: {

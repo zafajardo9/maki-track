@@ -224,6 +224,7 @@ All feature routes mount under `/api`:
 | `/api/workflow-rule` | Automation rules (integration event → column move) |
 | `/api/invitation` | Workspace invitations |
 | `/api/workspace` | Workspaces, members, roles |
+| `/api/chat` | Workspace chat: one shared room and private one-to-one conversations |
 | `/api/user` | Current user profile/account |
 | `/api/mcp` | MCP over HTTP |
 | `/api/ws/user`, `/api/ws/:projectId` | WebSockets |
@@ -324,6 +325,7 @@ notifications, integrations, WebSocket hub) consume with `subscribeToEvent`.
 Event catalog (published by controllers):
 
 ```
+chat.message_created
 comment.created            comment.deleted             comment.updated
 mcp.authorization_code_issued
 notification.created
@@ -339,7 +341,7 @@ time-entry.created         workspace.created
 ### 8.2 WebSocket hub (`src/ws/index.ts`)
 
 - **Endpoints**: `/api/ws/:projectId` (project-scoped) and `/api/ws/user`
-  (user-scoped, used for `NOTIFICATION_CREATED`).
+  (user-scoped, used for `NOTIFICATION_CREATED` and `CHAT_MESSAGE_CREATED`).
 - **Broadcast batching**: messages to a project are deduplicated and flushed
   every 100 ms through a **BroadcastAdapter**.
 - **Adapters**: `InMemoryBroadcastAdapter` (single instance) or
@@ -349,13 +351,18 @@ time-entry.created         workspace.created
   does not receive echoes of its own changes.
 - **Message types**: `TASK_UPDATED`, `TASK_CREATED`, `TASK_DELETED`,
   `TASK_LABEL_UPDATED`, `TASK_MOVED`, `TASK_RELATION_UPDATED`,
-  `COMMENT_UPDATED`, `NOTIFICATION_CREATED`.
+  `COMMENT_UPDATED`, `NOTIFICATION_CREATED`, `CHAT_MESSAGE_CREATED`.
+- **Chat privacy**: `CHAT_MESSAGE_CREATED` carries identifiers, never text, and
+  goes only to current members who may read the conversation. Membership is
+  checked for every chat request and delivery, without the instance-admin
+  bypass that other workspace routes have.
 
 ### 8.3 Client side (`apps/web`)
 
 - `useProjectWebSocket` / `useUserWebSocket` connect with the session,
-  reconnect with exponential backoff (max 5), and ping every 30 s to survive
-  Cloudflare's 100 s idle timeout.
+  reconnect with exponential backoff, and ping every 30 s to survive
+  Cloudflare's 100 s idle timeout. The project socket gives up after 5 tries;
+  the user socket keeps trying, at most 30 s apart, and catches up chat on open.
 - Incoming messages invalidate the relevant TanStack Query keys
   (`["tasks", projectId]`, `["task", taskId]`, `["labels", taskId]`,
   `["comments", taskId]`, `["activities", taskId]`, `["task-relations", …]`).

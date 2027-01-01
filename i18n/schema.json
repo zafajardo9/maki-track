@@ -2705,9 +2705,43 @@
 												}
 											},
 											"required": ["label", "description"]
+										},
+										"access_all": {
+											"type": "object",
+											"additionalProperties": false,
+											"properties": {
+												"label": {
+													"type": "string"
+												},
+												"description": {
+													"type": "string"
+												}
+											},
+											"required": ["label", "description"]
+										},
+										"manage_access": {
+											"type": "object",
+											"additionalProperties": false,
+											"properties": {
+												"label": {
+													"type": "string"
+												},
+												"description": {
+													"type": "string"
+												}
+											},
+											"required": ["label", "description"]
 										}
 									},
-									"required": ["create", "read", "update", "delete", "share"]
+									"required": [
+										"create",
+										"read",
+										"update",
+										"delete",
+										"share",
+										"access_all",
+										"manage_access"
+									]
 								},
 								"task": {
 									"type": "object",
@@ -5185,6 +5219,74 @@
 						"draft",
 						"open"
 					]
+				},
+				"projectAccess": {
+					"type": "object",
+					"additionalProperties": false,
+					"properties": {
+						"title": {
+							"type": "string"
+						},
+						"description": {
+							"type": "string"
+						},
+						"visibility": {
+							"type": "string"
+						},
+						"restricted": {
+							"type": "string"
+						},
+						"workspace": {
+							"type": "string"
+						},
+						"publicWarning": {
+							"type": "string"
+						},
+						"loading": {
+							"type": "string"
+						},
+						"error": {
+							"type": "string"
+						},
+						"inherited": {
+							"type": "string"
+						},
+						"removeNamed": {
+							"type": "string"
+						},
+						"addMembers": {
+							"type": "string"
+						},
+						"search": {
+							"type": "string"
+						},
+						"addNamed": {
+							"type": "string"
+						},
+						"add": {
+							"type": "string"
+						},
+						"noMatches": {
+							"type": "string"
+						}
+					},
+					"required": [
+						"title",
+						"description",
+						"visibility",
+						"restricted",
+						"workspace",
+						"publicWarning",
+						"loading",
+						"error",
+						"inherited",
+						"removeNamed",
+						"addMembers",
+						"search",
+						"addNamed",
+						"add",
+						"noMatches"
+					]
 				}
 			},
 			"required": [
@@ -5218,7 +5320,8 @@
 				"repositoryBrowser",
 				"tasksImportExport",
 				"workflowEditor",
-				"externalLinks"
+				"externalLinks",
+				"projectAccess"
 			]
 		},
 		"navigation": {
@@ -5319,6 +5422,9 @@
 						"projects": {
 							"type": "string"
 						},
+						"chat": {
+							"type": "string"
+						},
 						"members": {
 							"type": "string"
 						},
@@ -5330,16 +5436,53 @@
 						},
 						"backToBoard": {
 							"type": "string"
+						},
+						"announcements": {
+							"type": "string"
 						}
 					},
 					"required": [
 						"overview",
 						"projects",
+						"chat",
 						"members",
 						"invitations",
 						"more",
-						"backToBoard"
+						"backToBoard",
+						"announcements"
 					]
+				},
+				"announcementsPage": {
+					"type": "object",
+					"additionalProperties": false,
+					"properties": {
+						"pageTitle": {
+							"type": "string"
+						},
+						"description": {
+							"type": "string"
+						},
+						"empty": {
+							"type": "string"
+						},
+						"readMore": {
+							"type": "string"
+						},
+						"kinds": {
+							"type": "object",
+							"additionalProperties": false,
+							"properties": {
+								"announcement": {
+									"type": "string"
+								},
+								"update": {
+									"type": "string"
+								}
+							},
+							"required": ["announcement", "update"]
+						}
+					},
+					"required": ["pageTitle", "description", "empty", "readMore", "kinds"]
 				},
 				"projectList": {
 					"type": "object",
@@ -5660,6 +5803,7 @@
 				"commandPalette",
 				"notifications",
 				"sidebar",
+				"announcementsPage",
 				"projectList",
 				"search",
 				"settingsLayout",
@@ -8057,6 +8201,9 @@
 					"type": "object",
 					"additionalProperties": false,
 					"properties": {
+						"viewTask": {
+							"type": "string"
+						},
 						"copyLink": {
 							"type": "string"
 						},
@@ -8077,6 +8224,7 @@
 						}
 					},
 					"required": [
+						"viewTask",
 						"copyLink",
 						"copyLinkSuccess",
 						"tags",
@@ -8617,6 +8765,120 @@
 				"overview"
 			]
 		},
+		"files": {
+			"type": "object",
+			"additionalProperties": false,
+			"properties": {
+				"title": {
+					"type": "string"
+				},
+				"searchPlaceholder": {
+					"type": "string"
+				},
+				"clearSearch": {
+					"type": "string"
+				},
+				"filterAll": {
+					"type": "string"
+				},
+				"filterImages": {
+					"type": "string"
+				},
+				"filterFiles": {
+					"type": "string"
+				},
+				"sortNewest": {
+					"type": "string"
+				},
+				"sortOldest": {
+					"type": "string"
+				},
+				"sortName": {
+					"type": "string"
+				},
+				"sortLargest": {
+					"type": "string"
+				},
+				"count_one": {
+					"type": "string"
+				},
+				"count_zero": {
+					"type": "string"
+				},
+				"count_two": {
+					"type": "string"
+				},
+				"count_few": {
+					"type": "string"
+				},
+				"count_many": {
+					"type": "string"
+				},
+				"count_other": {
+					"type": "string"
+				},
+				"uploadedBy": {
+					"type": "string"
+				},
+				"unknownUploader": {
+					"type": "string"
+				},
+				"sourceDescription": {
+					"type": "string"
+				},
+				"sourceComment": {
+					"type": "string"
+				},
+				"open": {
+					"type": "string"
+				},
+				"emptyTitle": {
+					"type": "string"
+				},
+				"emptyDescription": {
+					"type": "string"
+				},
+				"noResultsTitle": {
+					"type": "string"
+				},
+				"noResultsDescription": {
+					"type": "string"
+				},
+				"previousPage": {
+					"type": "string"
+				},
+				"nextPage": {
+					"type": "string"
+				},
+				"pageOf": {
+					"type": "string"
+				}
+			},
+			"required": [
+				"title",
+				"searchPlaceholder",
+				"clearSearch",
+				"filterAll",
+				"filterImages",
+				"filterFiles",
+				"sortNewest",
+				"sortOldest",
+				"sortName",
+				"sortLargest",
+				"uploadedBy",
+				"unknownUploader",
+				"sourceDescription",
+				"sourceComment",
+				"open",
+				"emptyTitle",
+				"emptyDescription",
+				"noResultsTitle",
+				"noResultsDescription",
+				"previousPage",
+				"nextPage",
+				"pageOf"
+			]
+		},
 		"invitations": {
 			"type": "object",
 			"additionalProperties": false,
@@ -8928,6 +9190,63 @@
 							},
 							"required": ["projects", "tasks", "open", "overdue"]
 						},
+						"myTasks": {
+							"type": "object",
+							"additionalProperties": false,
+							"properties": {
+								"title": {
+									"type": "string"
+								},
+								"description": {
+									"type": "string"
+								},
+								"tabMine": {
+									"type": "string"
+								},
+								"tabAll": {
+									"type": "string"
+								},
+								"emptyMine": {
+									"type": "string"
+								},
+								"emptyAll": {
+									"type": "string"
+								},
+								"error": {
+									"type": "string"
+								},
+								"showing": {
+									"type": "string"
+								},
+								"showing_zero": {
+									"type": "string"
+								},
+								"showing_one": {
+									"type": "string"
+								},
+								"showing_two": {
+									"type": "string"
+								},
+								"showing_few": {
+									"type": "string"
+								},
+								"showing_many": {
+									"type": "string"
+								},
+								"showing_other": {
+									"type": "string"
+								}
+							},
+							"required": [
+								"title",
+								"description",
+								"tabMine",
+								"tabAll",
+								"emptyMine",
+								"emptyAll",
+								"error"
+							]
+						},
 						"schedule": {
 							"type": "object",
 							"additionalProperties": false,
@@ -9059,6 +9378,7 @@
 						"priority",
 						"projects",
 						"metrics",
+						"myTasks",
 						"schedule",
 						"loadError"
 					]
@@ -9454,9 +9774,25 @@
 						},
 						"percent": {
 							"type": "string"
+						},
+						"completed": {
+							"type": "string"
+						},
+						"open": {
+							"type": "string"
+						},
+						"centerCaption": {
+							"type": "string"
 						}
 					},
-					"required": ["title", "counts", "percent"]
+					"required": [
+						"title",
+						"counts",
+						"percent",
+						"completed",
+						"open",
+						"centerCaption"
+					]
 				},
 				"readOnly": {
 					"type": "string"
@@ -9635,6 +9971,252 @@
 				"openPublicUrlAria",
 				"openInternalUrlAria"
 			]
+		},
+		"chat": {
+			"type": "object",
+			"additionalProperties": false,
+			"properties": {
+				"pageTitle": {
+					"type": "string"
+				},
+				"list": {
+					"type": "object",
+					"additionalProperties": false,
+					"properties": {
+						"label": {
+							"type": "string"
+						},
+						"directMessages": {
+							"type": "string"
+						},
+						"empty": {
+							"type": "string"
+						},
+						"newMessage": {
+							"type": "string"
+						},
+						"newMessages": {
+							"type": "string"
+						}
+					},
+					"required": [
+						"label",
+						"directMessages",
+						"empty",
+						"newMessage",
+						"newMessages"
+					]
+				},
+				"members": {
+					"type": "object",
+					"additionalProperties": false,
+					"properties": {
+						"message": {
+							"type": "string"
+						}
+					},
+					"required": ["message"]
+				},
+				"newMessage": {
+					"type": "object",
+					"additionalProperties": false,
+					"properties": {
+						"title": {
+							"type": "string"
+						},
+						"description": {
+							"type": "string"
+						},
+						"search": {
+							"type": "string"
+						},
+						"noMatches": {
+							"type": "string"
+						},
+						"noCoworkers": {
+							"type": "string"
+						},
+						"loadError": {
+							"type": "string"
+						}
+					},
+					"required": [
+						"title",
+						"description",
+						"search",
+						"noMatches",
+						"noCoworkers",
+						"loadError"
+					]
+				},
+				"conversation": {
+					"type": "object",
+					"additionalProperties": false,
+					"properties": {
+						"back": {
+							"type": "string"
+						},
+						"sharedAudience": {
+							"type": "string"
+						},
+						"directAudience": {
+							"type": "string"
+						},
+						"sharedEmpty": {
+							"type": "string"
+						},
+						"directEmpty": {
+							"type": "string"
+						},
+						"history": {
+							"type": "string"
+						},
+						"loading": {
+							"type": "string"
+						},
+						"loadOlder": {
+							"type": "string"
+						},
+						"loadingOlder": {
+							"type": "string"
+						},
+						"loadOlderError": {
+							"type": "string"
+						},
+						"loadError": {
+							"type": "string"
+						},
+						"refreshError": {
+							"type": "string"
+						},
+						"offline": {
+							"type": "string"
+						},
+						"tryAgain": {
+							"type": "string"
+						},
+						"jumpToLatest": {
+							"type": "string"
+						},
+						"jumpToNew": {
+							"type": "string"
+						},
+						"incoming": {
+							"type": "string"
+						},
+						"unavailableTitle": {
+							"type": "string"
+						},
+						"unavailableDescription": {
+							"type": "string"
+						},
+						"openShared": {
+							"type": "string"
+						},
+						"noAccessTitle": {
+							"type": "string"
+						},
+						"noAccessDescription": {
+							"type": "string"
+						}
+					},
+					"required": [
+						"back",
+						"sharedAudience",
+						"directAudience",
+						"sharedEmpty",
+						"directEmpty",
+						"history",
+						"loading",
+						"loadOlder",
+						"loadingOlder",
+						"loadOlderError",
+						"loadError",
+						"refreshError",
+						"offline",
+						"tryAgain",
+						"jumpToLatest",
+						"jumpToNew",
+						"incoming",
+						"unavailableTitle",
+						"unavailableDescription",
+						"openShared",
+						"noAccessTitle",
+						"noAccessDescription"
+					]
+				},
+				"composer": {
+					"type": "object",
+					"additionalProperties": false,
+					"properties": {
+						"sharedLabel": {
+							"type": "string"
+						},
+						"directLabel": {
+							"type": "string"
+						},
+						"send": {
+							"type": "string"
+						},
+						"hint": {
+							"type": "string"
+						},
+						"remaining": {
+							"type": "string"
+						},
+						"tooLong": {
+							"type": "string"
+						},
+						"peerLeft": {
+							"type": "string"
+						},
+						"sending": {
+							"type": "string"
+						},
+						"failed": {
+							"type": "string"
+						},
+						"retry": {
+							"type": "string"
+						},
+						"discard": {
+							"type": "string"
+						}
+					},
+					"required": [
+						"sharedLabel",
+						"directLabel",
+						"send",
+						"hint",
+						"remaining",
+						"tooLong",
+						"peerLeft",
+						"sending",
+						"failed",
+						"retry",
+						"discard"
+					]
+				},
+				"errors": {
+					"type": "object",
+					"additionalProperties": false,
+					"properties": {
+						"openDirect": {
+							"type": "string"
+						}
+					},
+					"required": ["openDirect"]
+				}
+			},
+			"required": [
+				"pageTitle",
+				"list",
+				"members",
+				"newMessage",
+				"conversation",
+				"composer",
+				"errors"
+			]
 		}
 	},
 	"required": [
@@ -9645,10 +10227,12 @@
 		"notifications",
 		"activity",
 		"tasks",
+		"files",
 		"invitations",
 		"workspace",
 		"team",
 		"publicProject",
-		"shareProject"
+		"shareProject",
+		"chat"
 	]
 }
