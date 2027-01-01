@@ -1,15 +1,10 @@
 import { useNavigate } from "@tanstack/react-router";
-import { ChevronRight } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import {
-  Collapsible,
-  CollapsiblePanel,
-  CollapsibleTrigger,
-} from "@/components/ui/collapsible";
+import { NavTreeLabel, navTreeItemClassName } from "@/components/nav-tree";
+import { Collapsible, CollapsiblePanel } from "@/components/ui/collapsible";
 import {
   SidebarGroup,
   SidebarGroupContent,
-  SidebarGroupLabel,
   SidebarMenu,
   SidebarMenuButton,
   SidebarMenuItem,
@@ -68,26 +63,21 @@ export function NavMain() {
 
   return (
     <Collapsible defaultOpen className="group/collapsible">
-      <SidebarGroup className="gap-1 p-2">
-        <CollapsibleTrigger
-          className="data-panel-open:[&_svg]:rotate-90"
-          render={
-            <SidebarGroupLabel className="h-7 cursor-pointer justify-between px-0 text-sidebar-accent-foreground" />
-          }
-        >
-          <span>{t("navigation:sidebar.overview")}</span>
-          <ChevronRight className="h-3.5 w-3.5 text-sidebar-foreground/60 transition-transform duration-200" />
-        </CollapsibleTrigger>
+      <SidebarGroup className="p-2">
+        <NavTreeLabel>{t("navigation:sidebar.overview")}</NavTreeLabel>
         <CollapsiblePanel>
           <SidebarGroupContent>
             <SidebarMenu className="gap-0.5">
               {navItems.map((item) => (
-                <SidebarMenuItem key={item.url}>
+                <SidebarMenuItem
+                  key={item.url}
+                  className={navTreeItemClassName}
+                >
                   <SidebarMenuButton
                     tooltip={item.title}
                     isActive={item.isActive}
                     size="default"
-                    className="h-8 ps-3.5 text-sm hover:bg-transparent hover:text-sidebar-accent-foreground active:bg-transparent"
+                    className="h-8 ps-2 text-sm hover:bg-transparent hover:text-sidebar-accent-foreground active:bg-transparent"
                     onClick={() => navigate({ to: item.url })}
                   >
                     <span>{item.title}</span>

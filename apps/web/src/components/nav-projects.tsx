@@ -23,7 +23,6 @@ import { CSS } from "@dnd-kit/utilities";
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useParams } from "@tanstack/react-router";
 import {
-  ChevronRight,
   Folder,
   MoreHorizontal,
   Plus,
@@ -34,12 +33,9 @@ import {
 import { type CSSProperties, type ReactNode, useState } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
+import { NavTreeLabel, navTreeItemClassName } from "@/components/nav-tree";
 import { ShareProjectDialog } from "@/components/project/share-project-dialog";
-import {
-  Collapsible,
-  CollapsiblePanel,
-  CollapsibleTrigger,
-} from "@/components/ui/collapsible";
+import { Collapsible, CollapsiblePanel } from "@/components/ui/collapsible";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -50,7 +46,6 @@ import {
 import {
   SidebarGroup,
   SidebarGroupContent,
-  SidebarGroupLabel,
   SidebarMenu,
   SidebarMenuButton,
   SidebarMenuItem,
@@ -62,6 +57,7 @@ import useReorderProjects from "@/hooks/mutations/project/use-reorder-projects";
 import useGetProjects from "@/hooks/queries/project/use-get-projects";
 import useActiveWorkspace from "@/hooks/queries/workspace/use-active-workspace";
 import { useWorkspacePermission } from "@/hooks/use-workspace-permission";
+import { cn } from "@/lib/cn";
 import { toast } from "@/lib/toast";
 import type { ProjectWithTasks } from "@/types/project";
 import CreateProjectModal from "./shared/modals/create-project-modal";
@@ -108,7 +104,7 @@ function SortableProjectItem({
       ref={setNodeRef}
       style={style}
       data-maki-sortable=""
-      className={isDragging ? "opacity-0" : undefined}
+      className={cn(navTreeItemClassName, isDragging && "opacity-0")}
       {...(canReorder ? listeners : {})}
     >
       {children}
@@ -235,16 +231,8 @@ export function NavProjects() {
   return (
     <>
       <Collapsible defaultOpen className="group/collapsible">
-        <SidebarGroup className="group-data-[collapsible=icon]:hidden gap-1 p-2 pt-1">
-          <CollapsibleTrigger
-            className="data-panel-open:[&_svg]:rotate-90"
-            render={
-              <SidebarGroupLabel className="h-7 cursor-pointer justify-between px-0 text-sidebar-accent-foreground" />
-            }
-          >
-            <span>{t("navigation:sidebar.projects")}</span>
-            <ChevronRight className="h-3.5 w-3.5 text-sidebar-foreground/60 transition-transform duration-200" />
-          </CollapsibleTrigger>
+        <SidebarGroup className="group-data-[collapsible=icon]:hidden p-2 pt-1">
+          <NavTreeLabel>{t("navigation:sidebar.projects")}</NavTreeLabel>
           <CollapsiblePanel>
             <SidebarGroupContent>
               <DndContext
@@ -275,7 +263,7 @@ export function NavProjects() {
                           <SidebarMenuButton
                             isActive={isCurrentProject(project.id)}
                             size="default"
-                            className="h-8 gap-2 ps-3.5 text-sm hover:bg-transparent hover:text-sidebar-accent-foreground active:bg-transparent"
+                            className="h-8 gap-2 ps-2 text-sm hover:bg-transparent hover:text-sidebar-accent-foreground active:bg-transparent"
                             onClick={() => handleProjectClick(project)}
                           >
                             <ProjectIcon className="size-3.5" />
@@ -365,10 +353,10 @@ export function NavProjects() {
                   </SortableContext>
 
                   {canCreate && (
-                    <SidebarMenuItem className="mt-1">
+                    <SidebarMenuItem className={navTreeItemClassName}>
                       <SidebarMenuButton
                         size="default"
-                        className="h-8 gap-2 ps-3.5 text-sm text-primary bg-primary/10 hover:bg-primary/15 hover:text-primary active:bg-primary/20"
+                        className="h-8 gap-2 ps-2 text-sm text-primary bg-primary/10 hover:bg-primary/15 hover:text-primary active:bg-primary/20"
                         onClick={() => setIsCreateProjectModalOpen(true)}
                       >
                         <Plus className="size-3.5" />
@@ -382,7 +370,7 @@ export function NavProjects() {
                 {createPortal(
                   <DragOverlay dropAnimation={null}>
                     {draggingProject ? (
-                      <div className="flex h-8 w-(--sidebar-width) max-w-64 items-center gap-2 rounded-lg border bg-sidebar not-dark:bg-clip-padding ps-3.5 pe-2 text-sm text-sidebar-accent-foreground shadow-lg/5">
+                      <div className="flex h-8 w-(--sidebar-width) max-w-64 items-center gap-2 rounded-lg border bg-sidebar not-dark:bg-clip-padding ps-7 pe-2 text-sm text-sidebar-accent-foreground shadow-lg/5">
                         {DraggingProjectIcon && (
                           <DraggingProjectIcon className="size-3.5" />
                         )}
