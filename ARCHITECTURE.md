@@ -452,6 +452,9 @@ secret handling is guarded (see `external-link-secrets` integration test).
   workspace/project/task/activity scoping and authorization on read.
 - Avatars are stored in the database (`userAvatar`).
 - Orphaned assets are cleaned up when comments/tasks are deleted.
+- Chat files live in `chat_file`, not `asset`: they belong to a conversation, have
+  no project, and are read through `/api/chat/:workspaceId/files/:fileId`, which
+  applies the same participant check as messages.
 
 ---
 

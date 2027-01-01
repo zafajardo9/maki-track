@@ -401,6 +401,33 @@ export const chatMessageTable = pgTable(
   ],
 );
 
+// Files shared in a conversation. Kept apart from project assets because the
+// people who may read them are the conversation's, not a project's.
+export const chatFileTable = pgTable(
+  "chat_file",
+  {
+    id: text("id")
+      .$defaultFn(() => createId())
+      .primaryKey(),
+    conversationId: text("conversation_id")
+      .notNull()
+      .references(() => chatConversationTable.id, { onDelete: "cascade" }),
+    objectKey: text("object_key").notNull().unique(),
+    imageKitFileId: text("image_kit_file_id").notNull(),
+    filename: text("filename").notNull(),
+    mimeType: text("mime_type").notNull(),
+    size: integer("size").notNull(),
+    createdBy: text("created_by").references(() => userTable.id, {
+      onDelete: "set null",
+    }),
+    createdAt: timestamp("created_at", { mode: "date" }).defaultNow().notNull(),
+  },
+  (table) => [
+    index("chat_file_conversationId_idx").on(table.conversationId),
+    index("chat_file_createdBy_idx").on(table.createdBy),
+  ],
+);
+
 // Private per-user position behind the "new messages" dot. Never shared with
 // other members: this is not a read receipt.
 export const chatReadTable = pgTable(

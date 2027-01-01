@@ -31,31 +31,19 @@ export function getImageAltText(filename: string) {
     .trim();
 }
 
-export async function uploadTaskImage({
-  taskId,
-  surface,
-  file,
-}: {
-  taskId: string;
-  surface: UploadSurface;
-  file: File;
-}) {
-  if (!isSupportedImageFile(file)) {
-    if (!isSupportedTaskAsset(file)) {
-      throw new Error("Only non-empty file uploads are supported.");
-    }
-  }
+export type UploadedAsset = {
+  url: string;
+  alt: string;
+  filename: string;
+  kind: "image" | "attachment";
+  mimeType: string;
+  size: number;
+};
 
-  const contentType = file.type || "application/octet-stream";
+type SignedUpload = Awaited<ReturnType<typeof createImageUpload>>;
 
-  const upload = await createImageUpload({
-    taskId,
-    filename: file.name || "image",
-    contentType,
-    size: file.size,
-    surface,
-  });
-
+/** Sends the bytes straight to storage with parameters signed by the API. */
+export async function postSignedUpload(file: File, upload: SignedUpload) {
   const form = new FormData();
   form.append("file", file);
   form.append("fileName", upload.fileName);
@@ -76,10 +64,35 @@ export async function uploadTaskImage({
     throw new Error("Failed to upload file to storage.");
   }
 
-  const result = (await uploadResponse.json()) as {
-    fileId: string;
-    filePath: string;
-  };
+  return (await uploadResponse.json()) as { fileId: string; filePath: string };
+}
+
+export async function uploadTaskImage({
+  taskId,
+  surface,
+  file,
+}: {
+  taskId: string;
+  surface: UploadSurface;
+  file: File;
+}): Promise<UploadedAsset> {
+  if (!isSupportedImageFile(file)) {
+    if (!isSupportedTaskAsset(file)) {
+      throw new Error("Only non-empty file uploads are supported.");
+    }
+  }
+
+  const contentType = file.type || "application/octet-stream";
+
+  const upload = await createImageUpload({
+    taskId,
+    filename: file.name || "image",
+    contentType,
+    size: file.size,
+    surface,
+  });
+
+  const result = await postSignedUpload(file, upload);
 
   const asset = await finalizeImageUpload({
     taskId,

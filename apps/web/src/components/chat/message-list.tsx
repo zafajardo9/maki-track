@@ -14,6 +14,7 @@ import { cn } from "@/lib/cn";
 import { formatDate, formatDateTime } from "@/lib/format";
 import type { OutgoingMessage } from "@/store/chat";
 import { ChatAvatar } from "./chat-avatar";
+import { MessageBody } from "./message-body";
 
 const BOTTOM_TOLERANCE_PX = 48;
 
@@ -222,11 +223,9 @@ export function MessageList({
                         {formatDate(message.createdAt, { timeStyle: "short" })}
                       </time>
                     </div>
-                    {/* The scroll anchor is the text alone: the date and sender
+                    {/* The scroll anchor is the body alone: the date and sender
                         above it can fold away once older messages load. */}
-                    <MessageText messageId={message.id}>
-                      {message.body}
-                    </MessageText>
+                    <MessageBody messageId={message.id} body={message.body} />
                   </div>
                 </div>
               </li>
@@ -235,13 +234,12 @@ export function MessageList({
               <li key={item.requestId} className="mt-2 flex gap-3">
                 <div className="w-8 shrink-0" />
                 <div className="min-w-0 flex-1">
-                  <MessageText
+                  <MessageBody
+                    body={item.body}
                     className={
                       item.status === "sending" ? "opacity-60" : undefined
                     }
-                  >
-                    {item.body}
-                  </MessageText>
+                  />
                   {item.status === "sending" ? (
                     <p className="text-xs text-muted-foreground">
                       {t("chat:composer.sending")}
@@ -303,29 +301,5 @@ export function MessageList({
         ) : null}
       </div>
     </div>
-  );
-}
-
-// Rendered as text, never as HTML or Markdown. Links stay plain on purpose so
-// that no preview can reveal a task or project the reader has no access to.
-function MessageText({
-  messageId,
-  children,
-  className,
-}: {
-  messageId?: string;
-  children: string;
-  className?: string;
-}) {
-  return (
-    <p
-      data-message-id={messageId}
-      className={cn(
-        "whitespace-pre-wrap text-sm leading-relaxed [overflow-wrap:anywhere]",
-        className,
-      )}
-    >
-      {children}
-    </p>
   );
 }

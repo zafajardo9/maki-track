@@ -1,3 +1,4 @@
+import { requireEntitlement } from "../billing/require-entitlement-middleware";
 import {
   apiRouter,
   type BaseVariables,
@@ -5,9 +6,16 @@ import {
   errorResponse,
   jsonResponse,
 } from "../openapi";
+import { imageUploadSchema } from "../task/response";
+import { normalizeApiServerUrl } from "../utils/openapi-spec";
 import { requireWorkspacePermission } from "../utils/require-workspace-permission";
 import { workspaceAccess } from "../utils/workspace-access-middleware";
 import { requireChatMember } from "./access";
+import {
+  createFileUpload,
+  downloadFile,
+  finalizeFileUpload,
+} from "./controllers/files";
 import {
   getConversation,
   getConversations,
@@ -19,13 +27,17 @@ import sendMessage from "./controllers/send-message";
 import {
   chatConversationListSchema,
   chatConversationSchema,
+  chatFileSchema,
   chatMessagePageSchema,
   chatMessageSchema,
   chatReadSchema,
 } from "./response";
 import {
   chatConversationParam,
+  chatFileParam,
+  chatFileUploadBody,
   chatWorkspaceParam,
+  finalizeChatFileBody,
   listChatMessagesQuery,
   markChatReadBody,
   openDirectConversationBody,
@@ -126,7 +138,7 @@ const sendMessageRoute = createRoute({
   tags: ["Chat"],
   summary: "Send a chat message",
   description:
-    "Send a plain-text message as the caller. Safe to retry with the same requestId.",
+    "Send a Markdown message as the caller. Safe to retry with the same requestId.",
   middleware: [...chatMiddleware] as const,
   request: {
     params: chatConversationParam,
@@ -143,6 +155,82 @@ const sendMessageRoute = createRoute({
     ),
     404: notFound,
     409: errorResponse("The requestId was used for a different message"),
+  },
+});
+
+const createFileUploadRoute = createRoute({
+  method: "post",
+  operationId: "createChatFileUpload",
+  path: "/{workspaceId}/conversations/{conversationId}/files/upload",
+  tags: ["Chat"],
+  summary: "Create a chat file upload",
+  description:
+    "Get signed upload parameters for a file to share in a conversation. POST the bytes to ImageKit with them, then finalize.",
+  middleware: [...chatMiddleware, requireEntitlement] as const,
+  request: {
+    params: chatConversationParam,
+    body: {
+      required: true,
+      content: { "application/json": { schema: chatFileUploadBody } },
+    },
+  },
+  responses: {
+    200: jsonResponse("The signed upload parameters", imageUploadSchema),
+    400: errorResponse("Invalid file details, or the file is too large"),
+    403: errorResponse(
+      "The caller or the other participant is not a current member",
+    ),
+    404: notFound,
+    503: errorResponse("File uploads are not configured on this instance"),
+  },
+});
+
+const finalizeFileRoute = createRoute({
+  method: "post",
+  operationId: "finalizeChatFile",
+  path: "/{workspaceId}/conversations/{conversationId}/files",
+  tags: ["Chat"],
+  summary: "Finalize a chat file upload",
+  description:
+    "Record an uploaded file and return the URL to reference in a message. Only people who can read the conversation can download it. Safe to retry.",
+  middleware: [...chatMiddleware, requireEntitlement] as const,
+  request: {
+    params: chatConversationParam,
+    body: {
+      required: true,
+      content: { "application/json": { schema: finalizeChatFileBody } },
+    },
+  },
+  responses: {
+    200: jsonResponse("The stored file", chatFileSchema),
+    400: errorResponse(
+      "Invalid file details, or the path does not belong to this conversation",
+    ),
+    403: errorResponse(
+      "The caller or the other participant is not a current member",
+    ),
+    404: notFound,
+    409: errorResponse("The path was already recorded by someone else"),
+  },
+});
+
+const downloadFileRoute = createRoute({
+  method: "get",
+  operationId: "getChatFile",
+  path: "/{workspaceId}/files/{fileId}",
+  tags: ["Chat"],
+  summary: "Download a chat file",
+  description:
+    "Download a file shared in the shared room or one of the caller's direct conversations. Image types are served inline, everything else as an attachment.",
+  middleware: [...chatMiddleware] as const,
+  request: { params: chatFileParam },
+  responses: {
+    200: {
+      description: "The file",
+      content: { "*/*": { schema: { type: "string", format: "binary" } } },
+    },
+    403: forbidden,
+    404: errorResponse("No such file, or the caller cannot read it"),
   },
 });
 
@@ -214,6 +302,40 @@ const chat = apiRouter<BaseVariables & { workspaceId: string }>()
       }),
       200,
     ),
+  )
+  .openapi(createFileUploadRoute, async (c) =>
+    c.json(
+      await createFileUpload({
+        userId: c.get("userId"),
+        workspaceId: c.get("workspaceId"),
+        conversationId: c.req.valid("param").conversationId,
+        ...c.req.valid("json"),
+      }),
+      200,
+    ),
+  )
+  .openapi(finalizeFileRoute, async (c) => {
+    const workspaceId = c.get("workspaceId");
+    const id = await finalizeFileUpload({
+      userId: c.get("userId"),
+      workspaceId,
+      conversationId: c.req.valid("param").conversationId,
+      ...c.req.valid("json"),
+    });
+    const apiBaseUrl = normalizeApiServerUrl(
+      process.env.MAKI_API_URL || new URL(c.req.url).origin,
+    );
+    return c.json(
+      { id, url: `${apiBaseUrl}/chat/${workspaceId}/files/${id}` },
+      200,
+    );
+  })
+  .openapi(downloadFileRoute, async (c) =>
+    downloadFile({
+      userId: c.get("userId"),
+      workspaceId: c.get("workspaceId"),
+      fileId: c.req.valid("param").fileId,
+    }),
   )
   .openapi(markReadRoute, async (c) =>
     c.json(

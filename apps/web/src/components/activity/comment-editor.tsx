@@ -1,4 +1,4 @@
-import type { Editor } from "@tiptap/core";
+import { type Editor, Extension } from "@tiptap/core";
 import Placeholder from "@tiptap/extension-placeholder";
 import { Table } from "@tiptap/extension-table";
 import TableCell from "@tiptap/extension-table-cell";
@@ -73,7 +73,7 @@ import {
 import { isInCodeBlockLanguagePicker } from "@/lib/is-in-codeblock-language-picker";
 import { getSharedShikiHighlighter } from "@/lib/shiki-highlighter";
 import { toast } from "@/lib/toast";
-import { uploadTaskImage } from "@/lib/upload-task-image";
+import { type UploadedAsset, uploadTaskImage } from "@/lib/upload-task-image";
 
 type CommentEditorProps = {
   value: string;
@@ -94,6 +94,16 @@ type CommentEditorProps = {
   ensureTaskId?: () => Promise<string | null>;
   showQuickAttachButton?: boolean;
   onAttachActionChange?: (attach: (() => void) | null) => void;
+  /** Stores files somewhere other than a task. Takes precedence over taskId. */
+  uploadFile?: (file: File) => Promise<UploadedAsset>;
+  onUploadingChange?: (isUploading: boolean) => void;
+  /** Enter submits, except in lists, code, quotes, and tables. */
+  submitOnEnter?: boolean;
+  mentions?: boolean;
+  /** Where the slash and embed menus open. Use "above" near the page bottom. */
+  menuSide?: "above" | "below";
+  /** Extra attributes for the editable element, such as an ID or label. */
+  contentAttributes?: Record<string, string>;
 };
 
 type SlashRange = { from: number; to: number };
@@ -188,6 +198,12 @@ export default function CommentEditor({
   ensureTaskId,
   showQuickAttachButton = true,
   onAttachActionChange,
+  uploadFile,
+  onUploadingChange,
+  submitOnEnter = false,
+  mentions = true,
+  menuSide = "below",
+  contentAttributes,
 }: CommentEditorProps) {
   const { t } = useTranslation();
   const resolvedPlaceholder =
@@ -220,6 +236,13 @@ export default function CommentEditor({
   const onCancelShortcutRef = useRef(onCancelShortcut);
   onSubmitShortcutRef.current = onSubmitShortcut;
   onCancelShortcutRef.current = onCancelShortcut;
+  const submitOnEnterRef = useRef(submitOnEnter);
+  submitOnEnterRef.current = submitOnEnter;
+  const uploadFileRef = useRef(uploadFile);
+  uploadFileRef.current = uploadFile;
+  const onUploadingChangeRef = useRef(onUploadingChange);
+  onUploadingChangeRef.current = onUploadingChange;
+  const uploadCountRef = useRef(0);
   const readOnlyRef = useRef(readOnly);
   readOnlyRef.current = readOnly;
   const pendingImageInsertRef = useRef<{
@@ -274,17 +297,18 @@ export default function CommentEditor({
     (editorView: Editor["view"], pos: number) => {
       const coords = editorView.coordsAtPos(pos);
       const shellRect = editorShellRef.current?.getBoundingClientRect();
+      const top = menuSide === "above" ? coords.top - 8 : coords.bottom + 8;
 
       if (slashMenuPosition === "fixed" || !shellRect) {
-        return { top: coords.bottom + 8, left: coords.left };
+        return { top, left: coords.left };
       }
 
       return {
-        top: coords.bottom - shellRect.top + 8,
+        top: top - shellRect.top,
         left: coords.left - shellRect.left,
       };
     },
-    [slashMenuPosition],
+    [menuSide, slashMenuPosition],
   );
 
   useEffect(() => {
@@ -294,11 +318,7 @@ export default function CommentEditor({
   }, [ensureTaskId, taskId, uploadSurface]);
 
   const insertUploadedAsset = useCallback(
-    (
-      activeEditor: Editor,
-      asset: Awaited<ReturnType<typeof uploadTaskImage>>,
-      range?: SlashRange,
-    ) => {
+    (activeEditor: Editor, asset: UploadedAsset, range?: SlashRange) => {
       const chain = activeEditor.chain().focus();
 
       if (range) {
@@ -311,11 +331,13 @@ export default function CommentEditor({
       }
 
       if (asset.kind === "image") {
+        // The line below takes the cursor. Without it the image stays selected
+        // and the next key typed replaces it.
         chain
-          .setImage({
-            src: asset.url,
-            alt: asset.alt,
-          })
+          .insertContent([
+            { type: "image", attrs: { src: asset.url, alt: asset.alt } },
+            { type: "paragraph" },
+          ])
           .run();
         return;
       }
@@ -338,45 +360,77 @@ export default function CommentEditor({
   const handleAssetFileUpload = useCallback(
     async (file: File, targetEditor?: Editor | null, range?: SlashRange) => {
       const activeEditor = targetEditor || lastEditorRef.current;
-      const resolvedTaskId =
-        taskIdRef.current ?? (await ensureTaskIdRef.current?.());
+      const customUpload = uploadFileRef.current;
+      const resolvedTaskId = customUpload
+        ? null
+        : (taskIdRef.current ?? (await ensureTaskIdRef.current?.()));
 
-      if (!activeEditor || !resolvedTaskId) {
+      if (!activeEditor || (!customUpload && !resolvedTaskId)) {
         toast.error(t("activity:comment.editor.uploadsOnlyOnSavedTasks"));
         return;
       }
 
-      const loadingToast = toast.loading(
-        t("activity:comment.editor.uploadingFile"),
-      );
+      // With onUploadingChange the caller shows progress in its own place.
+      const showProgress = !onUploadingChangeRef.current;
+      const loadingToast = showProgress
+        ? toast.loading(t("activity:comment.editor.uploadingFile"))
+        : undefined;
+
+      uploadCountRef.current += 1;
+      onUploadingChangeRef.current?.(true);
 
       try {
-        const uploadedAsset = await uploadTaskImage({
-          taskId: resolvedTaskId,
-          surface: uploadSurfaceRef.current,
-          file,
-        });
+        const uploadedAsset = await (customUpload
+          ? customUpload(file)
+          : uploadTaskImage({
+              taskId: resolvedTaskId ?? "",
+              surface: uploadSurfaceRef.current,
+              file,
+            }));
+        if (activeEditor.isDestroyed) {
+          throw new Error(t("activity:comment.editor.uploadAbandoned"));
+        }
         insertUploadedAsset(activeEditor, uploadedAsset, range);
 
-        toast.dismiss(loadingToast);
-        toast.success(
-          uploadedAsset.kind === "image"
-            ? t("activity:comment.editor.imageUploaded")
-            : t("activity:comment.editor.fileAttached"),
-        );
+        if (showProgress) {
+          toast.dismiss(loadingToast);
+          toast.success(
+            uploadedAsset.kind === "image"
+              ? t("activity:comment.editor.imageUploaded")
+              : t("activity:comment.editor.fileAttached"),
+          );
+        }
       } catch (error) {
-        toast.dismiss(loadingToast);
+        if (showProgress) toast.dismiss(loadingToast);
         toast.error(
           error instanceof Error
             ? error.message
             : t("activity:comment.editor.failedToUploadFile"),
         );
+      } finally {
+        uploadCountRef.current -= 1;
+        onUploadingChangeRef.current?.(uploadCountRef.current > 0);
       }
     },
     [insertUploadedAsset, t],
   );
 
-  const canUploadFiles = Boolean(taskId || ensureTaskId);
+  // In turn, so the files appear in the order they were chosen.
+  const handleAssetFilesUpload = useCallback(
+    async (files: File[], targetEditor?: Editor | null, range?: SlashRange) => {
+      for (const [index, file] of files.entries()) {
+        if (targetEditor?.isDestroyed) return;
+        await handleAssetFileUpload(
+          file,
+          targetEditor,
+          index ? undefined : range,
+        );
+      }
+    },
+    [handleAssetFileUpload],
+  );
+
+  const canUploadFiles = Boolean(uploadFile || taskId || ensureTaskId);
 
   const openImagePicker = useCallback(
     (activeEditor?: Editor | null, range?: SlashRange) => {
@@ -601,6 +655,10 @@ export default function CommentEditor({
         command.search.includes(query),
     );
   }, [slashCommands, slashMenu?.query]);
+  // The editor keeps the key handler it was created with, so the handler has
+  // to read the menu through a ref to see it open.
+  const slashMenuRef = useRef({ menu: slashMenu, commands: slashCommands });
+  slashMenuRef.current = { menu: slashMenu, commands: filteredSlashCommands };
 
   const editor = useEditor(
     {
@@ -634,9 +692,31 @@ export default function CommentEditor({
         AttachmentCard,
         MakiIssueLink,
         MakiMention,
-        MentionSuggestion.configure({
-          getMembers: () => mentionMembersRef.current,
+        // Later extensions see a key first, so an open mention list or a table
+        // handles Enter before it submits.
+        Extension.create({
+          name: "submitOnEnter",
+          addKeyboardShortcuts() {
+            return {
+              Enter: ({ editor: activeEditor }) => {
+                const submit = onSubmitShortcutRef.current;
+                const { $from } = activeEditor.state.selection;
+                if (!submitOnEnterRef.current || !submit) return false;
+                if ($from.depth > 1 || $from.parent.type.spec.code)
+                  return false;
+                submit();
+                return true;
+              },
+            };
+          },
         }),
+        ...(mentions
+          ? [
+              MentionSuggestion.configure({
+                getMembers: () => mentionMembersRef.current,
+              }),
+            ]
+          : []),
         TaskList,
         MakiImage.configure({
           HTMLAttributes: {
@@ -658,6 +738,7 @@ export default function CommentEditor({
       ],
       editorProps: {
         attributes: {
+          ...contentAttributes,
           class: cn(
             proseClassName || "maki-comment-editor-prose",
             readOnly && "maki-comment-editor-prose-readonly",
@@ -667,11 +748,10 @@ export default function CommentEditor({
           if (readOnly || disabled) return false;
 
           const pastedFiles = Array.from(event.clipboardData?.files || []);
-          const pastedFile = pastedFiles[0];
 
-          if (pastedFile) {
+          if (pastedFiles.length > 0) {
             event.preventDefault();
-            void handleAssetFileUpload(pastedFile, editor);
+            void handleAssetFilesUpload(pastedFiles, editor);
             return true;
           }
 
@@ -752,9 +832,8 @@ export default function CommentEditor({
           if (readOnly || disabled) return false;
 
           const droppedFiles = Array.from(event.dataTransfer?.files || []);
-          const droppedFile = droppedFiles[0];
 
-          if (!droppedFile) return false;
+          if (droppedFiles.length === 0) return false;
 
           event.preventDefault();
           const coordinates = view.posAtCoords({
@@ -766,7 +845,7 @@ export default function CommentEditor({
             ? { from: coordinates.pos, to: coordinates.pos }
             : undefined;
 
-          void handleAssetFileUpload(droppedFile, editor, dropRange);
+          void handleAssetFilesUpload(droppedFiles, editor, dropRange);
           return true;
         },
         handleTextInput: (view, _from, _to, text) => {
@@ -802,7 +881,9 @@ export default function CommentEditor({
           return true;
         },
         handleKeyDown: (_view, event) => {
-          if (!readOnly && !disabled && slashMenu) {
+          const { menu, commands } = slashMenuRef.current;
+          const editor = lastEditorRef.current;
+          if (!readOnly && !disabled && menu) {
             if (event.key === "ArrowDown") {
               event.preventDefault();
               setSlashMenu((current) => {
@@ -810,8 +891,7 @@ export default function CommentEditor({
                 return {
                   ...current,
                   selectedIndex:
-                    (current.selectedIndex + 1) %
-                    Math.max(filteredSlashCommands.length, 1),
+                    (current.selectedIndex + 1) % Math.max(commands.length, 1),
                 };
               });
               return true;
@@ -824,10 +904,8 @@ export default function CommentEditor({
                 return {
                   ...current,
                   selectedIndex:
-                    (current.selectedIndex -
-                      1 +
-                      Math.max(filteredSlashCommands.length, 1)) %
-                    Math.max(filteredSlashCommands.length, 1),
+                    (current.selectedIndex - 1 + Math.max(commands.length, 1)) %
+                    Math.max(commands.length, 1),
                 };
               });
               return true;
@@ -835,19 +913,14 @@ export default function CommentEditor({
 
             if (
               (event.key === "Enter" || event.key === "Tab") &&
-              filteredSlashCommands.length
+              commands.length
             ) {
               event.preventDefault();
               if (!editor) return true;
               const command =
-                filteredSlashCommands[
-                  Math.min(
-                    slashMenu.selectedIndex,
-                    filteredSlashCommands.length - 1,
-                  )
-                ];
+                commands[Math.min(menu.selectedIndex, commands.length - 1)];
               if (command) {
-                command.run(editor, { from: slashMenu.from, to: slashMenu.to });
+                command.run(editor, { from: menu.from, to: menu.to });
                 setSlashMenu(null);
               }
               return true;
@@ -908,7 +981,7 @@ export default function CommentEditor({
         onChange(markdown);
       },
     },
-    [handleAssetFileUpload, resolvedPlaceholder, toShikiLanguage],
+    [handleAssetFilesUpload, resolvedPlaceholder, toShikiLanguage],
   );
 
   useEffect(() => {
@@ -1449,15 +1522,18 @@ export default function CommentEditor({
         <input
           ref={imageInputRef}
           type="file"
+          multiple
+          tabIndex={-1}
+          aria-hidden="true"
           className="sr-only"
           onChange={(event) => {
-            const file = event.target.files?.[0];
-            if (!file) return;
+            const files = Array.from(event.target.files ?? []);
+            if (files.length === 0) return;
 
             const pendingInsert = pendingImageInsertRef.current;
             pendingImageInsertRef.current = null;
-            void handleAssetFileUpload(
-              file,
+            void handleAssetFilesUpload(
+              files,
               pendingInsert?.editor,
               pendingInsert?.range,
             );
@@ -1749,7 +1825,11 @@ export default function CommentEditor({
       )}
       {slashMenu && !readOnly && !disabled && (
         <div
-          className="maki-tiptap-slash-menu"
+          className={cn(
+            "maki-tiptap-slash-menu",
+            menuSide === "above" &&
+              "max-h-[50vh] -translate-y-full overflow-y-auto",
+          )}
           style={{
             top: slashMenu.top,
             left: slashMenu.left,
@@ -1816,7 +1896,10 @@ export default function CommentEditor({
       )}
       {editor && embedComposer && (
         <div
-          className="maki-embed-composer"
+          className={cn(
+            "maki-embed-composer",
+            menuSide === "above" && "-translate-y-full",
+          )}
           style={{
             top: embedComposer.top,
             left: embedComposer.left,

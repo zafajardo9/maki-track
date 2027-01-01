@@ -47,7 +47,7 @@ import { getPublicProject } from "./project/controllers/get-public-project";
 import { initializeScheduler, shutdownScheduler } from "./scheduler";
 import search from "./search";
 import slackIntegration from "./slack-integration";
-import { getPrivateObject } from "./storage/imagekit";
+import { streamStoredFile } from "./storage/stream-stored-file";
 import tag from "./tag";
 import task from "./task";
 import taskRelation from "./task-relation";
@@ -102,41 +102,6 @@ type ApiVariables = {
     apiKey?: ApiKey;
   };
 };
-
-const SAFE_INLINE_ASSET_TYPES = new Set([
-  "image/apng",
-  "image/avif",
-  "image/gif",
-  "image/heic",
-  "image/heif",
-  "image/jpeg",
-  "image/jpg",
-  "image/png",
-  "image/webp",
-]);
-
-function buildContentDisposition(filename: string, inline: boolean) {
-  const normalized = filename
-    .normalize("NFC")
-    .replace(/[\r\n"]/g, "")
-    .trim();
-  const safeFilename = normalized || "file";
-  const asciiFallback =
-    safeFilename
-      .normalize("NFKD")
-      .replace(/[\u0300-\u036f]/g, "")
-      .replace(/[\\/]/g, "-")
-      .replace(/[^\x20-\x7E]+/g, "_")
-      .replace(/\s+/g, " ")
-      .trim() || "file";
-  const encodedFilename = encodeURIComponent(safeFilename).replace(
-    /['()*]/g,
-    (char) => `%${char.charCodeAt(0).toString(16).toUpperCase()}`,
-  );
-
-  const disposition = inline ? "inline" : "attachment";
-  return `${disposition}; filename="${asciiFallback}"; filename*=UTF-8''${encodedFilename}`;
-}
 
 export function createApp() {
   const app = new Hono<AppVariables>();
@@ -311,37 +276,11 @@ export function createApp() {
 
       await authorizeAssetAccess(c, asset);
 
-      try {
-        const object = await getPrivateObject(asset.objectKey);
-        const storedContentType =
-          (object.contentType || asset.mimeType)
-            .toLowerCase()
-            .split(";")[0]
-            ?.trim() ?? "";
-        const inline = SAFE_INLINE_ASSET_TYPES.has(storedContentType);
-
-        return new Response(object.body as BodyInit, {
-          headers: {
-            "Cache-Control": asset.isPublic
-              ? "public, max-age=300"
-              : "private, max-age=120",
-            "Content-Disposition": buildContentDisposition(
-              asset.filename,
-              inline,
-            ),
-            "Content-Length": object.contentLength?.toString() || "",
-            "Content-Type": inline
-              ? storedContentType
-              : "application/octet-stream",
-            "X-Content-Type-Options": "nosniff",
-            ETag: object.etag || "",
-            "Last-Modified": object.lastModified?.toUTCString() || "",
-          },
-        });
-      } catch (error) {
-        console.error("Failed to stream asset:", error);
-        throw new HTTPException(404, { message: "Asset object not found" });
-      }
+      return streamStoredFile(asset, {
+        cacheControl: asset.isPublic
+          ? "public, max-age=300"
+          : "private, max-age=120",
+      });
     },
   );
 

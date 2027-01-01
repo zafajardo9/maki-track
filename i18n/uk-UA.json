@@ -1618,7 +1618,8 @@
 				},
 				"mermaid": {
 					"renderFailed": "Не вдалося відобразити діаграму Mermaid"
-				}
+				},
+				"uploadAbandoned": "File not attached because you left before it finished uploading"
 			}
 		},
 		"moved": "перемістив завдання з «{{from}}» до «{{to}}»",
@@ -2424,14 +2425,17 @@
 			"directLabel": "Private message to {{name}}",
 			"discard": "Discard",
 			"failed": "Not sent",
-			"hint": "Enter to send, Shift+Enter for a new line",
+			"hint": "Enter to send, Shift+Enter for a new line, / for formatting",
 			"peerLeft": "{{name}} is no longer in this workspace, so you can only read this chat.",
 			"remaining": "{{value}} characters left",
 			"retry": "Retry",
 			"send": "Send",
 			"sending": "Sending",
 			"sharedLabel": "Message everyone in {{name}}",
-			"tooLong": "{{value}} characters over the limit of {{limit}}"
+			"tooLong": "{{value}} characters over the limit of {{limit}}",
+			"attach": "Attach files",
+			"placeholder": "Write a message",
+			"uploading": "Uploading. You can send when it finishes."
 		},
 		"conversation": {
 			"back": "Back to conversations",

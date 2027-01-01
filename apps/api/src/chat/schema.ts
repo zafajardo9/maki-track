@@ -42,6 +42,34 @@ export const listChatMessagesQuery = z
     message: "Use either before or after, not both",
   });
 
+// Also stored in PostgreSQL text, which cannot hold NUL.
+const fileText = z
+  .string()
+  .trim()
+  .min(1)
+  .max(255)
+  .refine((value) => !value.includes("\0"), "Invalid characters");
+
+export const chatFileParam = z.object({
+  workspaceId: z.string(),
+  fileId: z.string(),
+});
+
+export const chatFileUploadBody = z.object({
+  filename: fileText,
+  contentType: fileText,
+  size: z.number().int().positive().openapi({ description: "Size in bytes." }),
+});
+
+export const finalizeChatFileBody = chatFileUploadBody.extend({
+  filePath: z.string().min(1).openapi({
+    description: "The ImageKit file path from the upload response.",
+  }),
+  fileId: fileText.openapi({
+    description: "The ImageKit file ID from the upload response.",
+  }),
+});
+
 export const sendChatMessageBody = z.object({
   body: z
     .string()
@@ -54,7 +82,7 @@ export const sendChatMessageBody = z.object({
     // PostgreSQL text cannot hold NUL.
     .refine((body) => !body.includes("\0"), "Message has invalid characters")
     .openapi({
-      description: `Plain text, up to ${CHAT_MESSAGE_MAX_LENGTH} characters. Line breaks are kept; surrounding whitespace is removed.`,
+      description: `Markdown, up to ${CHAT_MESSAGE_MAX_LENGTH} characters. Line breaks are kept; surrounding whitespace is removed.`,
     }),
   requestId: z.string().min(8).max(64).openapi({
     description:

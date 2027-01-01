@@ -64,6 +64,16 @@ export const chatMessagePageSchema = z
   })
   .openapi("ChatMessagePage");
 
+export const chatFileSchema = z
+  .object({
+    id: z.string(),
+    url: z.string().openapi({
+      description:
+        "Where the conversation's readers can download the file. Reference it from a message body.",
+    }),
+  })
+  .openapi("ChatFile");
+
 export const chatReadSchema = z
   .object({ success: z.literal(true) })
   .openapi("ChatReadResult");

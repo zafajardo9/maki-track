@@ -1385,6 +1385,22 @@
           "createdAt"
         ]
       },
+      "ChatFile": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string",
+            "description": "Where the conversation's readers can download the file. Reference it from a message body."
+          }
+        },
+        "required": [
+          "id",
+          "url"
+        ]
+      },
       "ChatReadResult": {
         "type": "object",
         "properties": {
@@ -9069,7 +9085,7 @@
           "Chat"
         ],
         "summary": "Send a chat message",
-        "description": "Send a plain-text message as the caller. Safe to retry with the same requestId.",
+        "description": "Send a Markdown message as the caller. Safe to retry with the same requestId.",
         "parameters": [
           {
             "schema": {
@@ -9099,7 +9115,7 @@
                     "type": "string",
                     "minLength": 1,
                     "maxLength": 4000,
-                    "description": "Plain text, up to 4000 characters. Line breaks are kept; surrounding whitespace is removed."
+                    "description": "Markdown, up to 4000 characters. Line breaks are kept; surrounding whitespace is removed."
                   },
                   "requestId": {
                     "type": "string",
@@ -9162,6 +9178,313 @@
           },
           "409": {
             "description": "The requestId was used for a different message",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/chat/{workspaceId}/conversations/{conversationId}/files/upload": {
+      "post": {
+        "operationId": "createChatFileUpload",
+        "tags": [
+          "Chat"
+        ],
+        "summary": "Create a chat file upload",
+        "description": "Get signed upload parameters for a file to share in a conversation. POST the bytes to ImageKit with them, then finalize.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "workspaceId",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "conversationId",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "filename": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 255
+                  },
+                  "contentType": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 255
+                  },
+                  "size": {
+                    "type": "integer",
+                    "exclusiveMinimum": 0,
+                    "description": "Size in bytes."
+                  }
+                },
+                "required": [
+                  "filename",
+                  "contentType",
+                  "size"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The signed upload parameters",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskImageUpload"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid file details, or the file is too large",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid credentials"
+          },
+          "403": {
+            "description": "The caller or the other participant is not a current member",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such conversation, or the caller is not a participant",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "File uploads are not configured on this instance",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/chat/{workspaceId}/conversations/{conversationId}/files": {
+      "post": {
+        "operationId": "finalizeChatFile",
+        "tags": [
+          "Chat"
+        ],
+        "summary": "Finalize a chat file upload",
+        "description": "Record an uploaded file and return the URL to reference in a message. Only people who can read the conversation can download it. Safe to retry.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "workspaceId",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "conversationId",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "filename": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 255
+                  },
+                  "contentType": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 255
+                  },
+                  "size": {
+                    "type": "integer",
+                    "exclusiveMinimum": 0,
+                    "description": "Size in bytes."
+                  },
+                  "filePath": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "The ImageKit file path from the upload response."
+                  },
+                  "fileId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 255,
+                    "description": "The ImageKit file ID from the upload response."
+                  }
+                },
+                "required": [
+                  "filename",
+                  "contentType",
+                  "size",
+                  "filePath",
+                  "fileId"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The stored file",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChatFile"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid file details, or the path does not belong to this conversation",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid credentials"
+          },
+          "403": {
+            "description": "The caller or the other participant is not a current member",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such conversation, or the caller is not a participant",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The path was already recorded by someone else",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/chat/{workspaceId}/files/{fileId}": {
+      "get": {
+        "operationId": "getChatFile",
+        "tags": [
+          "Chat"
+        ],
+        "summary": "Download a chat file",
+        "description": "Download a file shared in the shared room or one of the caller's direct conversations. Image types are served inline, everything else as an attachment.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "workspaceId",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "fileId",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The file",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid credentials"
+          },
+          "403": {
+            "description": "Not a current member of the workspace",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such file, or the caller cannot read it",
             "content": {
               "text/plain": {
                 "schema": {

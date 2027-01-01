@@ -6186,6 +6186,9 @@
 								"failedToUploadFile": {
 									"type": "string"
 								},
+								"uploadAbandoned": {
+									"type": "string"
+								},
 								"enterUrl": {
 									"type": "string"
 								},
@@ -6449,6 +6452,7 @@
 								"imageUploaded",
 								"fileAttached",
 								"failedToUploadFile",
+								"uploadAbandoned",
 								"enterUrl",
 								"plaintext",
 								"autoDetect",
@@ -10161,6 +10165,15 @@
 						"hint": {
 							"type": "string"
 						},
+						"placeholder": {
+							"type": "string"
+						},
+						"attach": {
+							"type": "string"
+						},
+						"uploading": {
+							"type": "string"
+						},
 						"remaining": {
 							"type": "string"
 						},
@@ -10188,6 +10201,9 @@
 						"directLabel",
 						"send",
 						"hint",
+						"placeholder",
+						"attach",
+						"uploading",
 						"remaining",
 						"tooLong",
 						"peerLeft",

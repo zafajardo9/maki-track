@@ -1,15 +1,16 @@
-import { SendHorizontal } from "lucide-react";
-import { type KeyboardEvent, useEffect, useRef } from "react";
+import { Paperclip, SendHorizontal } from "lucide-react";
+import { useCallback, useState } from "react";
 import { useTranslation } from "react-i18next";
+import CommentEditor from "@/components/activity/comment-editor";
 import { Button } from "@/components/ui/button";
-import { Textarea } from "@/components/ui/textarea";
 import { CHAT_MESSAGE_MAX_LENGTH } from "@/lib/chat";
+import { cn } from "@/lib/cn";
+import type { UploadedAsset } from "@/lib/upload-task-image";
 
 // Only one conversation is ever open, so the ID is unique on the page.
 export const CHAT_COMPOSER_ID = "chat-composer";
 const REMAINING_NOTICE = 200;
 
-// Touch keyboards have no practical Shift+Enter, so Enter stays a line break.
 export function usesTouchKeyboard() {
   return window.matchMedia("(pointer: coarse)").matches;
 }
@@ -19,6 +20,7 @@ type MessageComposerProps = {
   value: string;
   onChange: (value: string) => void;
   onSend: (body: string) => void;
+  onUpload: (file: File) => Promise<UploadedAsset>;
 };
 
 export function MessageComposer({
@@ -26,33 +28,25 @@ export function MessageComposer({
   value,
   onChange,
   onSend,
+  onUpload,
 }: MessageComposerProps) {
   const { t } = useTranslation();
-  const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const [attach, setAttach] = useState<(() => void) | null>(null);
+  const [isUploading, setIsUploading] = useState(false);
+  const isTouch = usesTouchKeyboard();
   const body = value.trim();
   const remaining = CHAT_MESSAGE_MAX_LENGTH - body.length;
-  const canSend = body.length > 0 && remaining >= 0;
+  const canSend = body.length > 0 && remaining >= 0 && !isUploading;
 
-  // Opening a conversation is a request to write in it, except on touch, where
-  // focus would cover the history with the keyboard.
-  useEffect(() => {
-    if (!usesTouchKeyboard()) textareaRef.current?.focus();
-  }, []);
+  const handleAttachChange = useCallback(
+    (next: (() => void) | null) => setAttach(() => next),
+    [],
+  );
 
   const send = () => {
     if (!canSend) return;
     onSend(body);
-    textareaRef.current?.focus();
-  };
-
-  const handleKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (event.key !== "Enter" || event.shiftKey) return;
-    // Enter also confirms input composition. Safari reports that with keyCode
-    // 229 after isComposing has already been cleared.
-    if (event.nativeEvent.isComposing || event.keyCode === 229) return;
-    if (usesTouchKeyboard()) return;
-    event.preventDefault();
-    send();
+    document.getElementById(CHAT_COMPOSER_ID)?.focus();
   };
 
   return (
@@ -64,45 +58,81 @@ export function MessageComposer({
       }}
     >
       <div className="mx-auto w-full max-w-3xl">
-        <label
-          htmlFor={CHAT_COMPOSER_ID}
-          className="mb-1.5 block truncate text-xs font-medium text-muted-foreground"
+        <p
+          id={`${CHAT_COMPOSER_ID}-label`}
+          className="mb-1.5 truncate text-xs font-medium text-muted-foreground"
         >
           {label}
-        </label>
-        <div className="flex items-end gap-2">
-          <Textarea
-            id={CHAT_COMPOSER_ID}
-            ref={textareaRef}
-            rows={1}
-            value={value}
-            aria-describedby={`${CHAT_COMPOSER_ID}-help`}
-            aria-invalid={remaining < 0 || undefined}
-            onChange={(event) => onChange(event.target.value)}
-            onKeyDown={handleKeyDown}
-            className="[&_textarea]:max-h-40 [&_textarea]:min-h-9 [&_textarea]:resize-none"
-          />
-          <Button type="submit" disabled={!canSend}>
-            <SendHorizontal aria-hidden="true" className="size-4" />
-            {t("chat:composer.send")}
-          </Button>
-        </div>
+        </p>
         <div
-          id={`${CHAT_COMPOSER_ID}-help`}
-          className="mt-1 text-xs text-muted-foreground"
-        >
-          {remaining < 0 ? (
-            <p role="alert" className="text-destructive-foreground">
-              {t("chat:composer.tooLong", {
-                value: -remaining,
-                limit: CHAT_MESSAGE_MAX_LENGTH,
-              })}
-            </p>
-          ) : remaining <= REMAINING_NOTICE ? (
-            <p>{t("chat:composer.remaining", { value: remaining })}</p>
-          ) : (
-            <p className="pointer-coarse:hidden">{t("chat:composer.hint")}</p>
+          className={cn(
+            "rounded-lg border border-input bg-background transition-colors focus-within:border-ring focus-within:ring-2 focus-within:ring-ring/24",
+            remaining < 0 && "border-destructive",
           )}
+        >
+          <CommentEditor
+            value={value}
+            onChange={onChange}
+            placeholder={t("chat:composer.placeholder")}
+            // Opening a conversation is a request to write in it, except on
+            // touch, where focus would cover the history with the keyboard.
+            autoFocus={!isTouch}
+            // Touch keyboards have no Shift+Enter, so Enter stays a line break.
+            submitOnEnter={!isTouch}
+            onSubmitShortcut={send}
+            uploadFile={onUpload}
+            onUploadingChange={setIsUploading}
+            onAttachActionChange={handleAttachChange}
+            showQuickAttachButton={false}
+            // Nobody is notified of a mention in chat, so none are offered.
+            mentions={false}
+            menuSide="above"
+            contentAttributes={{
+              id: CHAT_COMPOSER_ID,
+              "aria-multiline": "true",
+              "aria-labelledby": `${CHAT_COMPOSER_ID}-label`,
+              "aria-describedby": `${CHAT_COMPOSER_ID}-help`,
+            }}
+            className="[&_.ProseMirror]:max-h-[min(40vh,18rem)]! [&_.ProseMirror]:min-h-9! [&_.ProseMirror]:px-3! [&_.ProseMirror]:py-2! [&_img.maki-editor-image]:my-1! [&_img.maki-editor-image]:max-h-32!"
+          />
+          <div className="flex items-center gap-2 px-2 pb-2">
+            <Button
+              type="button"
+              size="icon-sm"
+              variant="ghost"
+              disabled={!attach}
+              aria-label={t("chat:composer.attach")}
+              title={t("chat:composer.attach")}
+              onClick={() => attach?.()}
+            >
+              <Paperclip aria-hidden="true" className="size-4" />
+            </Button>
+            <div
+              id={`${CHAT_COMPOSER_ID}-help`}
+              className="min-w-0 flex-1 text-xs text-muted-foreground"
+            >
+              {remaining < 0 ? (
+                <p role="alert" className="text-destructive-foreground">
+                  {t("chat:composer.tooLong", {
+                    value: -remaining,
+                    limit: CHAT_MESSAGE_MAX_LENGTH,
+                  })}
+                </p>
+              ) : isUploading ? (
+                <p role="status">{t("chat:composer.uploading")}</p>
+              ) : remaining <= REMAINING_NOTICE ? (
+                <p>{t("chat:composer.remaining", { value: remaining })}</p>
+              ) : (
+                <p className="pointer-coarse:hidden">
+                  {t("chat:composer.hint")}
+                </p>
+              )}
+            </div>
+            <Button type="submit" size="sm" disabled={!canSend}>
+              <SendHorizontal aria-hidden="true" className="size-4" />
+              {t("chat:composer.send")}
+            </Button>
+          </div>
         </div>
       </div>
     </form>

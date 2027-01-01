@@ -14,6 +14,7 @@ import {
   setViewedConversation,
   updateCachedConversation,
 } from "@/lib/chat-sync";
+import { uploadChatFile } from "@/lib/upload-chat-file";
 import useChatStore, { useChatCompose } from "@/store/chat";
 import { ChatAvatar } from "./chat-avatar";
 import { ChatUnavailable } from "./chat-unavailable";
@@ -190,6 +191,7 @@ export function ConversationView({
             updateCompose(target, (current) => ({ ...current, draft: value }))
           }
           onSend={(body) => send(target, body)}
+          onUpload={(file) => uploadChatFile(target, file)}
         />
       ) : (
         <p className="shrink-0 border-t border-border px-4 py-4 text-center text-sm text-muted-foreground">

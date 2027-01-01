@@ -525,6 +525,149 @@ describe("Workspace chat", () => {
     expect((await send(f, f.alice, id, "Hello?")).status).toBe(403);
   });
 
+  describe("files", () => {
+    const details = {
+      filename: "Q3 plan.pdf",
+      contentType: "application/pdf",
+      size: 2048,
+    };
+    const filesPath = (f: Fixture, conversationId: string) =>
+      `/chat/${f.workspaceId}/conversations/${conversationId}/files`;
+
+    async function upload(f: Fixture, user: User, conversationId: string) {
+      const signed = await f.as(user)(
+        `${filesPath(f, conversationId)}/upload`,
+        "POST",
+        details,
+      );
+      expect(signed.status).toBe(200);
+      const { filePath } = (await signed.json()) as { filePath: string };
+      return { ...details, filePath: `/${filePath}`, fileId: "ik_1" };
+    }
+
+    beforeEach(() => {
+      vi.stubEnv("IMAGEKIT_PUBLIC_KEY", "public_test");
+      vi.stubEnv("IMAGEKIT_PRIVATE_KEY", "private_test");
+      vi.stubEnv("IMAGEKIT_URL_ENDPOINT", "https://ik.example.com/test");
+      vi.stubEnv("MAKI_API_URL", "http://maki.test:1337");
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(
+          async () =>
+            new Response("contents", {
+              headers: { "content-type": "application/pdf" },
+            }),
+        ),
+      );
+    });
+
+    afterEach(() => {
+      vi.unstubAllEnvs();
+      vi.unstubAllGlobals();
+    });
+
+    it("shares a private chat's file with its two participants only", async () => {
+      const f = await fixture();
+      const direct = await open(f, f.alice, f.bob);
+      const body = await upload(f, f.alice, direct.id);
+
+      const finalized = await f.as(f.alice)(
+        filesPath(f, direct.id),
+        "POST",
+        body,
+      );
+      expect(finalized.status).toBe(200);
+      const file = (await finalized.json()) as { id: string; url: string };
+      const path = `/chat/${f.workspaceId}/files/${file.id}`;
+      expect(file.url).toBe(`http://maki.test:1337/api${path}`);
+
+      for (const user of [f.alice, f.bob]) {
+        const download = await f.as(user)(path);
+        expect(download.status).toBe(200);
+        expect(await download.text()).toBe("contents");
+        expect(download.headers.get("content-disposition")).toContain(
+          'attachment; filename="Q3 plan.pdf"',
+        );
+      }
+
+      await db
+        .update(schema.userTable)
+        .set({ role: "admin" })
+        .where(eq(schema.userTable.id, f.outsider.id));
+      expect((await f.as(f.carol)(path)).status).toBe(404);
+      expect((await f.as(f.outsider)(path)).status).toBe(403);
+      expect((await f.as(null)(path)).status).toBe(401);
+      // A participant cannot reach it through another workspace either.
+      expect(
+        (await f.as(f.bob)(`/chat/${f.bobWorkspaceId}/files/${file.id}`))
+          .status,
+      ).toBe(404);
+      // The project file route does not know about it.
+      expect((await f.as(f.alice)(`/asset/${file.id}`)).status).toBe(404);
+
+      await leave(f.workspaceId, f.bob.id);
+      expect((await f.as(f.bob)(path)).status).toBe(403);
+      expect((await f.as(f.alice)(path)).status).toBe(200);
+      const late = await f.as(f.alice)(
+        `${filesPath(f, direct.id)}/upload`,
+        "POST",
+        details,
+      );
+      expect(late.status).toBe(403);
+    });
+
+    it("records a retried upload once and rejects other people's paths", async () => {
+      const f = await fixture();
+      const { shared } = await list(f, f.alice);
+      const direct = await open(f, f.alice, f.bob);
+      const body = await upload(f, f.alice, shared.id);
+
+      const ids = [];
+      for (let attempt = 0; attempt < 2; attempt++) {
+        const response = await f.as(f.alice)(
+          filesPath(f, shared.id),
+          "POST",
+          body,
+        );
+        ids.push(((await response.json()) as { id: string }).id);
+      }
+      expect(ids[0]).toBe(ids[1]);
+      expect(await db.select().from(schema.chatFileTable)).toHaveLength(1);
+
+      const finalize = (user: User, conversationId: string, filePath: string) =>
+        f.as(user)(filesPath(f, conversationId), "POST", { ...body, filePath });
+      expect((await finalize(f.bob, shared.id, body.filePath)).status).toBe(
+        409,
+      );
+      expect((await finalize(f.alice, direct.id, body.filePath)).status).toBe(
+        400,
+      );
+      const folder = body.filePath.slice(0, body.filePath.lastIndexOf("/"));
+      expect(
+        (await finalize(f.alice, shared.id, `${folder}/../secret.pdf`)).status,
+      ).toBe(400);
+      expect((await finalize(f.carol, direct.id, body.filePath)).status).toBe(
+        404,
+      );
+    });
+
+    it("explains unusable files and missing storage settings", async () => {
+      const f = await fixture();
+      const { shared } = await list(f, f.alice);
+      const request = (change: object) =>
+        f.as(f.alice)(`${filesPath(f, shared.id)}/upload`, "POST", {
+          ...details,
+          ...change,
+        });
+
+      expect((await request({ size: 0 })).status).toBe(400);
+      expect((await request({ size: 50 * 1024 * 1024 })).status).toBe(400);
+      expect((await request({ filename: "a\0.pdf" })).status).toBe(400);
+      vi.stubEnv("IMAGEKIT_PRIVATE_KEY", "");
+      expect((await request({})).status).toBe(503);
+    });
+  });
+
   it("delivers identifiers only to the people allowed to read them", async () => {
     const f = await fixture();
     await initializeWebSocketAdapter();
