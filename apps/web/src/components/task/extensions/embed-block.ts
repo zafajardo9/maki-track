@@ -4,7 +4,7 @@ import { escapeHtml, isValidUrl } from "./url-safety";
 
 type EmbedMode = "embed" | "link";
 
-function getEmbedSource(url: string) {
+export function getEmbedSource(url: string) {
   try {
     const parsed = new URL(url);
     const host = parsed.hostname.replace(/^www\./, "");

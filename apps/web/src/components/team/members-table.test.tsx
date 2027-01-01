@@ -35,6 +35,12 @@ vi.mock("@/lib/format", () => ({
   formatDateMedium: () => "Sep 1, 2026",
 }));
 
+const messageCoworker = vi.fn();
+
+vi.mock("@/hooks/mutations/chat/use-message-coworker", () => ({
+  default: () => ({ mutate: messageCoworker, isPending: false }),
+}));
+
 vi.mock("@/hooks/mutations/workspace-user/use-cancel-invitation", () => ({
   default: () => ({ mutateAsync: vi.fn(), isPending: false }),
 }));
@@ -55,11 +61,12 @@ vi.mock("@/hooks/queries/workspace/use-workspace-roles", () => ({
 }));
 
 const canInviteUsers = vi.fn(() => true);
+const canManage = vi.fn(() => true);
 
 vi.mock("@/hooks/use-workspace-permission", () => ({
   useWorkspacePermission: () => ({
-    canManageTeam: () => true,
-    canRemoveMembers: () => true,
+    canManageTeam: () => canManage(),
+    canRemoveMembers: () => canManage(),
     canInviteUsers: () => canInviteUsers(),
   }),
 }));
@@ -70,6 +77,7 @@ vi.mock("../providers/auth-provider/hooks/use-auth", () => ({
 
 beforeEach(() => {
   canInviteUsers.mockReturnValue(true);
+  canManage.mockReturnValue(true);
 });
 
 afterEach(() => {
@@ -160,5 +168,33 @@ describe("MembersTable pending invitation row menu", () => {
         name: "team:membersTable.ariaInvitationActions",
       }),
     ).toBeNull();
+  });
+});
+
+describe("MembersTable message button", () => {
+  const member = (id: string, name: string) =>
+    ({
+      id: `member-${id}`,
+      userId: id,
+      role: "member",
+      user: { name, email: `${id}@example.com` },
+    }) as unknown as WorkspaceUser;
+
+  it("messages a coworker without team management rights, and never yourself", () => {
+    canManage.mockReturnValue(false);
+    render(
+      <MembersTable
+        workspaceId="workspace-1"
+        invitations={[pendingInvitation]}
+        users={[member("current-user", "Me"), member("bob", "Bob")]}
+      />,
+    );
+
+    const buttons = screen.getAllByRole("button", {
+      name: "chat:members.message",
+    });
+    expect(buttons).toHaveLength(1);
+    fireEvent.click(buttons[0]);
+    expect(messageCoworker).toHaveBeenCalledWith("bob");
   });
 });

@@ -4,6 +4,8 @@ import {
   activityTable,
   apikeyTable,
   assetTable,
+  chatConversationTable,
+  chatMessageTable,
   columnTable,
   externalLinkTable,
   integrationTable,
@@ -383,6 +385,31 @@ export const projectMemberTableRelations = relations(
     workspaceMember: one(workspaceUserTable, {
       fields: [projectMemberTable.workspaceMemberId],
       references: [workspaceUserTable.id],
+    }),
+  }),
+);
+
+export const chatConversationTableRelations = relations(
+  chatConversationTable,
+  ({ one, many }) => ({
+    workspace: one(workspaceTable, {
+      fields: [chatConversationTable.workspaceId],
+      references: [workspaceTable.id],
+    }),
+    messages: many(chatMessageTable),
+  }),
+);
+
+export const chatMessageTableRelations = relations(
+  chatMessageTable,
+  ({ one }) => ({
+    conversation: one(chatConversationTable, {
+      fields: [chatMessageTable.conversationId],
+      references: [chatConversationTable.id],
+    }),
+    sender: one(userTable, {
+      fields: [chatMessageTable.senderId],
+      references: [userTable.id],
     }),
   }),
 );

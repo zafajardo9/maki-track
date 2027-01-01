@@ -168,6 +168,8 @@ export const MakiIssueLink = Node.create({
     const issueKey = String(node.attrs?.issueKey || "");
     const taskId = String(node.attrs?.taskId || "");
     if (!url) return "";
-    return `\n<maki-issue-link url="${escapeHtml(url)}" issue-key="${escapeHtml(issueKey)}" task-id="${escapeHtml(taskId)}" />\n`;
+    // Closed and inline: a self-closing tag on a line of its own makes the
+    // Markdown parser swallow the text that follows it.
+    return `<maki-issue-link url="${escapeHtml(url)}" issue-key="${escapeHtml(issueKey)}" task-id="${escapeHtml(taskId)}"></maki-issue-link>`;
   },
 });

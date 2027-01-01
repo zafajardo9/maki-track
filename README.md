@@ -32,6 +32,15 @@ pnpm install
 pnpm dev
 ```
 
+## Project board
+
+Work on this repository is tracked in the **Maki** project (`MAK`) in the **Work** workspace on the hosted instance:
+
+- [Public board](https://maki.buildvault.live/public-project/s2zbjj5ucsrjx5f60en1yav7)
+- [Signed-in board](https://maki.buildvault.live/dashboard/workspace/hzB265bPLMi4hy2sBEOSV292NpTjzyOz/project/s2zbjj5ucsrjx5f60en1yav7/board)
+
+Agents connect to the same project through the Maki MCP endpoint at `https://maki.buildvault.live/api/mcp` (workspace `hzB265bPLMi4hy2sBEOSV292NpTjzyOz`, project `s2zbjj5ucsrjx5f60en1yav7`).
+
 ## MCP server
 
 Every instance ships a built-in MCP endpoint at `/api/mcp`. The hosted one is `https://maki.buildvault.live/api/mcp`.

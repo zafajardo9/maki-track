@@ -163,13 +163,16 @@ export function buildImagePathPrefix(
 }
 
 export function buildImagePath(context: TaskImageUploadContext) {
-  const extension = getFileExtension(context.filename);
-  const folder = buildImagePathPrefix(context);
+  return buildFilePath(buildImagePathPrefix(context), context.filename);
+}
+
+function buildFilePath(folder: string, filename: string) {
+  const extension = getFileExtension(filename);
   const timestamp = Date.now();
   const randomId = createId();
 
   const baseName = sanitizePathSegment(
-    context.filename.replace(/\.[^/.]+$/, "") || "image",
+    filename.replace(/\.[^/.]+$/, "") || "image",
   ).slice(0, 64);
 
   const fileName = extension
@@ -188,12 +191,23 @@ export function buildImagePath(context: TaskImageUploadContext) {
 export function createImageUploadAuth(
   context: TaskImageUploadContext,
 ): ImageKitUploadAuth {
+  return createFolderUploadAuth(
+    buildImagePathPrefix(context),
+    context.filename,
+  );
+}
+
+/** The same signed parameters for a folder that is not tied to a task. */
+export function createFolderUploadAuth(
+  uploadFolder: string,
+  filename: string,
+): ImageKitUploadAuth {
   const config = getConfig();
   if (!config) {
     throw new Error("ImageKit is not configured");
   }
 
-  const { folder, fileName, filePath } = buildImagePath(context);
+  const { folder, fileName, filePath } = buildFilePath(uploadFolder, filename);
   const token = randomUUID();
   const expire = String(
     Math.floor(Date.now() / 1000) + config.uploadTtlSeconds,
@@ -245,7 +259,11 @@ export function assertImageKitFilePathMatchesContext(
   filePath: string,
   context: Omit<TaskImageUploadContext, "filename" | "contentType">,
 ) {
-  const fullPrefix = `${buildImagePathPrefix(context)}/`;
+  return isFileInFolder(filePath, buildImagePathPrefix(context));
+}
+
+export function isFileInFolder(filePath: string, folder: string) {
+  const fullPrefix = `${folder}/`;
   const normalized = normalizeImageKitFilePath(filePath);
 
   if (!normalized.startsWith(fullPrefix)) {

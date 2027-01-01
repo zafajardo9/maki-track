@@ -9,6 +9,7 @@ import {
   integer,
   jsonb,
   pgTable,
+  primaryKey,
   text,
   timestamp,
   unique,
@@ -309,6 +310,143 @@ export const workspaceRoleTable = pgTable(
   (table) => [
     index("workspace_role_workspaceId_idx").on(table.workspaceId),
     index("workspace_role_role_idx").on(table.role),
+  ],
+);
+
+// One shared room per workspace, plus one direct conversation per unordered pair
+// of members. Chat is workspace-scoped and never derives access from projects.
+export const chatConversationTable = pgTable(
+  "chat_conversation",
+  {
+    id: text("id")
+      .$defaultFn(() => createId())
+      .primaryKey(),
+    workspaceId: text("workspace_id")
+      .notNull()
+      .references(() => workspaceTable.id, {
+        onDelete: "cascade",
+        onUpdate: "cascade",
+      }),
+    kind: text("kind").$type<"shared" | "direct">().notNull(),
+    // Participants are stored in code-unit order so a pair has one spelling.
+    // A deleted account leaves null here; the names keep history attributable.
+    participantAId: text("participant_a_id").references(() => userTable.id, {
+      onDelete: "set null",
+    }),
+    participantBId: text("participant_b_id").references(() => userTable.id, {
+      onDelete: "set null",
+    }),
+    participantAName: text("participant_a_name"),
+    participantBName: text("participant_b_name"),
+    createdAt: timestamp("created_at", { mode: "date" }).defaultNow().notNull(),
+    lastMessageAt: timestamp("last_message_at", { mode: "date", precision: 3 }),
+  },
+  (table) => [
+    uniqueIndex("chat_conversation_shared_unique")
+      .on(table.workspaceId)
+      .where(sql`${table.kind} = 'shared'`),
+    uniqueIndex("chat_conversation_direct_unique")
+      .on(table.workspaceId, table.participantAId, table.participantBId)
+      .where(sql`${table.kind} = 'direct'`),
+    index("chat_conversation_participant_a_idx").on(table.participantAId),
+    index("chat_conversation_participant_b_idx").on(table.participantBId),
+    check(
+      "chat_conversation_kind_check",
+      sql`${table.kind} in ('shared', 'direct')`,
+    ),
+    check(
+      "chat_conversation_shared_has_no_participants",
+      sql`${table.kind} <> 'shared' or (${table.participantAId} is null and ${table.participantBId} is null)`,
+    ),
+    // "C" collation matches JavaScript's string comparison. Nulls left by a
+    // deleted account make this unknown, which a check constraint accepts.
+    check(
+      "chat_conversation_participant_order",
+      sql`${table.participantAId} collate "C" < ${table.participantBId} collate "C"`,
+    ),
+  ],
+);
+
+export const chatMessageTable = pgTable(
+  "chat_message",
+  {
+    id: text("id")
+      .$defaultFn(() => createId())
+      .primaryKey(),
+    conversationId: text("conversation_id")
+      .notNull()
+      .references(() => chatConversationTable.id, { onDelete: "cascade" }),
+    senderId: text("sender_id").references(() => userTable.id, {
+      onDelete: "set null",
+    }),
+    senderName: text("sender_name").notNull(),
+    body: text("body").notNull(),
+    requestId: text("request_id").notNull(),
+    // Millisecond precision survives the round trip through a JavaScript Date.
+    createdAt: timestamp("created_at", {
+      mode: "date",
+      precision: 3,
+    }).notNull(),
+  },
+  (table) => [
+    index("chat_message_conversation_created_idx").on(
+      table.conversationId,
+      table.createdAt,
+      table.id,
+    ),
+    uniqueIndex("chat_message_sender_request_unique").on(
+      table.senderId,
+      table.requestId,
+    ),
+  ],
+);
+
+// Files shared in a conversation. Kept apart from project assets because the
+// people who may read them are the conversation's, not a project's.
+export const chatFileTable = pgTable(
+  "chat_file",
+  {
+    id: text("id")
+      .$defaultFn(() => createId())
+      .primaryKey(),
+    conversationId: text("conversation_id")
+      .notNull()
+      .references(() => chatConversationTable.id, { onDelete: "cascade" }),
+    objectKey: text("object_key").notNull().unique(),
+    imageKitFileId: text("image_kit_file_id").notNull(),
+    filename: text("filename").notNull(),
+    mimeType: text("mime_type").notNull(),
+    size: integer("size").notNull(),
+    createdBy: text("created_by").references(() => userTable.id, {
+      onDelete: "set null",
+    }),
+    createdAt: timestamp("created_at", { mode: "date" }).defaultNow().notNull(),
+  },
+  (table) => [
+    index("chat_file_conversationId_idx").on(table.conversationId),
+    index("chat_file_createdBy_idx").on(table.createdBy),
+  ],
+);
+
+// Private per-user position behind the "new messages" dot. Never shared with
+// other members: this is not a read receipt.
+export const chatReadTable = pgTable(
+  "chat_read",
+  {
+    conversationId: text("conversation_id")
+      .notNull()
+      .references(() => chatConversationTable.id, { onDelete: "cascade" }),
+    userId: text("user_id")
+      .notNull()
+      .references(() => userTable.id, { onDelete: "cascade" }),
+    lastReadAt: timestamp("last_read_at", {
+      mode: "date",
+      precision: 3,
+    }).notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.conversationId, table.userId] }),
+    index("chat_read_userId_idx").on(table.userId),
   ],
 );
 

@@ -14,6 +14,7 @@ import {
   SidebarMenuButton,
   SidebarMenuItem,
 } from "@/components/ui/sidebar";
+import useChatConversations from "@/hooks/queries/chat/use-chat-conversations";
 import { usePendingInvitations } from "@/hooks/queries/invitation/use-pending-invitations";
 import useActiveWorkspace from "@/hooks/queries/workspace/use-active-workspace";
 
@@ -22,10 +23,14 @@ export function NavMain() {
   const { data: workspace } = useActiveWorkspace();
   const navigate = useNavigate();
   const { data: invitations = [] } = usePendingInvitations();
+  const { data: chat } = useChatConversations(workspace?.id);
 
   if (!workspace) return null;
 
   const pendingCount = invitations.length;
+  const hasNewMessages = Boolean(
+    chat && [chat.shared, ...chat.direct].some((item) => item.hasUnread),
+  );
 
   const navItems = [
     {
@@ -34,6 +39,16 @@ export function NavMain() {
       isActive:
         window.location.pathname === `/dashboard/workspace/${workspace.id}`,
       badge: null,
+    },
+    {
+      title: t("navigation:sidebar.chat"),
+      url: `/dashboard/workspace/${workspace.id}/chat`,
+      isActive:
+        window.location.pathname ===
+        `/dashboard/workspace/${workspace.id}/chat`,
+      badge: null,
+      // Says that something is new, never from whom.
+      hasNew: hasNewMessages,
     },
     {
       title: t("navigation:sidebar.members"),
@@ -76,6 +91,17 @@ export function NavMain() {
                     onClick={() => navigate({ to: item.url })}
                   >
                     <span>{item.title}</span>
+                    {item.hasNew && (
+                      <span className="ml-auto flex items-center pe-1.5">
+                        <span
+                          aria-hidden="true"
+                          className="size-2 rounded-full bg-primary"
+                        />
+                        <span className="sr-only">
+                          {t("chat:list.newMessages")}
+                        </span>
+                      </span>
+                    )}
                     {item.badge !== null && (
                       <span className="ml-auto flex h-5 min-w-5 items-center justify-center rounded-sm border border-sidebar-border/60 px-1 text-[11px] font-medium text-sidebar-foreground/80">
                         {item.badge}

@@ -11,7 +11,13 @@ vi.mock("react-i18next", () => ({
 }));
 
 // jsdom has no matchMedia, which `useIsMobile` reads on mount.
-vi.mock("@/hooks/use-mobile", () => ({ useIsMobile: () => false }));
+const isMobile = vi.fn(() => false);
+vi.mock("@/hooks/use-mobile", () => ({ useIsMobile: () => isMobile() }));
+
+const useUserWebSocket = vi.fn();
+vi.mock("@/hooks/use-user-websocket", () => ({
+  useUserWebSocket: () => useUserWebSocket(),
+}));
 
 vi.mock("@/hooks/use-keyboard-shortcuts", () => ({
   useRegisterShortcuts: () => {},
@@ -62,7 +68,22 @@ vi.mock("./search", () => ({ default: () => null }));
 
 describe("AppSidebar", () => {
   // No automatic cleanup is configured in this repo.
-  afterEach(cleanup);
+  afterEach(() => {
+    cleanup();
+    vi.clearAllMocks();
+  });
+
+  it("keeps live updates connected on small screens, where the sidebar is closed", () => {
+    isMobile.mockReturnValue(true);
+    render(
+      <SidebarProvider>
+        <AppSidebar />
+      </SidebarProvider>,
+    );
+    expect(screen.queryByRole("link")).not.toBeInTheDocument();
+    expect(useUserWebSocket).toHaveBeenCalled();
+    isMobile.mockReturnValue(false);
+  });
 
   it("renders an announcements link to the in-app announcements page", () => {
     render(

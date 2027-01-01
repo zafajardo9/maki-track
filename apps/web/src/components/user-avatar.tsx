@@ -16,6 +16,7 @@ import { Separator } from "@/components/ui/separator";
 import useSignOut from "@/hooks/mutations/use-sign-out";
 import { getInitials } from "@/lib/get-initials";
 import { toast } from "@/lib/toast";
+import useChatStore from "@/store/chat";
 import useProjectStore from "@/store/project";
 
 export function UserAvatar() {
@@ -34,6 +35,7 @@ export function UserAvatar() {
     try {
       await signOut();
       queryClient.clear();
+      useChatStore.getState().clearAll();
       setProject(undefined);
       toast.success(t("navigation:userMenu.signedOutSuccess"));
     } catch (error) {

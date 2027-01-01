@@ -1343,6 +1343,7 @@
 		"sidebar": {
 			"overview": "Overview",
 			"projects": "Projects",
+			"chat": "Chat",
 			"members": "Members",
 			"invitations": "Invitations",
 			"more": "More",
@@ -1536,6 +1537,7 @@
 				"imageUploaded": "Image uploaded",
 				"fileAttached": "File attached",
 				"failedToUploadFile": "Failed to upload file",
+				"uploadAbandoned": "File not attached because you left before it finished uploading",
 				"enterUrl": "Enter URL",
 				"plaintext": "Plaintext",
 				"autoDetect": "Auto detect",
@@ -2399,5 +2401,69 @@
 		"copyInternalUrlAria": "Copy internal link",
 		"openPublicUrlAria": "Open public link in a new tab",
 		"openInternalUrlAria": "Open internal link in a new tab"
+	},
+	"chat": {
+		"pageTitle": "Chat",
+		"list": {
+			"label": "Conversations",
+			"directMessages": "Direct messages",
+			"empty": "No direct messages yet.",
+			"newMessage": "New message",
+			"newMessages": "New messages"
+		},
+		"members": {
+			"message": "Message {{name}}"
+		},
+		"newMessage": {
+			"title": "New message",
+			"description": "Choose a coworker. Only the two of you can read the chat.",
+			"search": "Search coworkers",
+			"noMatches": "No coworkers match your search.",
+			"noCoworkers": "There is nobody else in this workspace yet.",
+			"loadError": "Couldn't load coworkers."
+		},
+		"conversation": {
+			"back": "Back to conversations",
+			"sharedAudience": "Everyone in this workspace can read this chat.",
+			"directAudience": "Only you and {{name}} can read this chat.",
+			"sharedEmpty": "No messages yet. Ask your team a question.",
+			"directEmpty": "Send a private message to {{name}}",
+			"history": "Messages in {{name}}",
+			"loading": "Loading messages",
+			"loadOlder": "Load older messages",
+			"loadingOlder": "Loading older messages",
+			"loadOlderError": "Couldn't load older messages.",
+			"loadError": "Couldn't load messages.",
+			"refreshError": "Couldn't check for new messages.",
+			"offline": "You're offline. New messages will appear when you reconnect.",
+			"tryAgain": "Try again",
+			"jumpToLatest": "Jump to latest",
+			"jumpToNew": "New messages",
+			"incoming": "New message from {{name}}",
+			"unavailableTitle": "This chat isn't available",
+			"unavailableDescription": "It may not exist, or you may not have access to it.",
+			"openShared": "Open workspace chat",
+			"noAccessTitle": "You can't use chat here",
+			"noAccessDescription": "Only current members of this workspace can read its chat."
+		},
+		"composer": {
+			"sharedLabel": "Message everyone in {{name}}",
+			"directLabel": "Private message to {{name}}",
+			"send": "Send",
+			"hint": "Enter to send, Shift+Enter for a new line, / for formatting",
+			"placeholder": "Write a message",
+			"attach": "Attach files",
+			"uploading": "Uploading. You can send when it finishes.",
+			"remaining": "{{value}} characters left",
+			"tooLong": "{{value}} characters over the limit of {{limit}}",
+			"peerLeft": "{{name}} is no longer in this workspace, so you can only read this chat.",
+			"sending": "Sending",
+			"failed": "Not sent",
+			"retry": "Retry",
+			"discard": "Discard"
+		},
+		"errors": {
+			"openDirect": "Couldn't open the chat. That person may no longer be in this workspace."
+		}
 	}
 }
