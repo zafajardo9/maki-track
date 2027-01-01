@@ -1,13 +1,22 @@
-import { Plus, SquarePen } from "lucide-react";
-import { type ReactNode, useId } from "react";
+import { ChevronRight, Plus, SquarePen } from "lucide-react";
+import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
+import {
+  Collapsible,
+  CollapsiblePanel,
+  CollapsibleTrigger,
+} from "@/components/ui/collapsible";
 import {
   type ChatConversation,
   type ChatConversationList,
   conversationName,
 } from "@/lib/chat";
 import { cn } from "@/lib/cn";
+import {
+  type ChatSection,
+  useUserPreferencesStore,
+} from "@/store/user-preferences";
 import { ConversationIcon } from "./conversation-icon";
 
 type ConversationListProps = {
@@ -39,7 +48,7 @@ export function ConversationList({
         onClick={() => onSelect(conversation)}
         className={cn(
           "flex h-11 w-full items-center gap-2.5 rounded-md px-2 text-left text-sm outline-none transition-colors hover:bg-accent/60 focus-visible:ring-2 focus-visible:ring-ring md:h-9",
-          conversation.id === activeId && "bg-accent",
+          conversation.id === activeId && "bg-accent font-medium",
           conversation.hasUnread && "font-semibold",
         )}
       >
@@ -47,15 +56,7 @@ export function ConversationList({
         <span className="min-w-0 flex-1 truncate">
           {conversationName(conversation, workspaceName)}
         </span>
-        {conversation.hasUnread ? (
-          <>
-            <span
-              aria-hidden="true"
-              className="size-2 shrink-0 rounded-full bg-primary"
-            />
-            <span className="sr-only">{t("chat:list.newMessages")}</span>
-          </>
-        ) : null}
+        {conversation.hasUnread ? <UnreadDot /> : null}
       </button>
     </li>
   );
@@ -65,16 +66,22 @@ export function ConversationList({
       aria-label={t("chat:list.label")}
       className={cn("flex min-h-0 flex-col overflow-y-auto p-2", className)}
     >
-      <ul>{item(list.shared)}</ul>
+      <ul className="border-b border-border pb-2">{item(list.shared)}</ul>
 
       {list.projects.length > 0 ? (
-        <Section title={t("chat:list.projects")}>
-          {list.projects.map(item)}
-        </Section>
+        <Section
+          id="projects"
+          title={t("chat:list.projects")}
+          conversations={list.projects}
+          renderItem={item}
+        />
       ) : null}
 
       <Section
+        id="groups"
         title={t("chat:list.groups")}
+        conversations={list.groups}
+        renderItem={item}
         empty={t("chat:list.noGroups")}
         action={
           <Button
@@ -87,12 +94,13 @@ export function ConversationList({
             <Plus className="size-4" />
           </Button>
         }
-      >
-        {list.groups.map(item)}
-      </Section>
+      />
 
       <Section
+        id="direct"
         title={t("chat:list.directMessages")}
+        conversations={list.direct}
+        renderItem={item}
         empty={t("chat:list.empty")}
         action={
           <Button
@@ -105,41 +113,79 @@ export function ConversationList({
             <SquarePen className="size-4" />
           </Button>
         }
-      >
-        {list.direct.map(item)}
-      </Section>
+      />
     </nav>
   );
 }
 
+function UnreadDot() {
+  const { t } = useTranslation();
+  return (
+    <>
+      <span
+        aria-hidden="true"
+        className="size-2 shrink-0 rounded-full bg-primary"
+      />
+      <span className="sr-only">{t("chat:list.newMessages")}</span>
+    </>
+  );
+}
+
+/** Folds away to make room for the others. The choice is remembered. */
 function Section({
+  id,
   title,
+  conversations,
+  renderItem,
   action,
   empty,
-  children,
 }: {
+  id: ChatSection;
   title: string;
+  conversations: ChatConversation[];
+  renderItem: (conversation: ChatConversation) => ReactNode;
   action?: ReactNode;
   empty?: string;
-  children: ReactNode[];
 }) {
-  const headingId = useId();
+  const isOpen = useUserPreferencesStore(
+    (state) => !state.collapsedChatSections.includes(id),
+  );
+  const setOpen = useUserPreferencesStore((state) => state.setChatSectionOpen);
+  // A folded section must not hide that something new arrived.
+  const hasHiddenUnread =
+    !isOpen && conversations.some((conversation) => conversation.hasUnread);
+
   return (
-    <section aria-labelledby={headingId} className="mt-3">
-      <div className="flex min-h-7 items-center justify-between ps-2">
-        <h2
-          id={headingId}
-          className="text-xs font-medium text-muted-foreground"
-        >
-          {title}
+    <Collapsible
+      open={isOpen}
+      onOpenChange={(open) => setOpen(id, open)}
+      className="mt-2"
+    >
+      <div className="flex items-center gap-1">
+        <h2 className="min-w-0 flex-1">
+          <CollapsibleTrigger className="flex h-9 w-full items-center gap-1.5 rounded-md px-1 text-left text-xs font-semibold text-foreground outline-none transition-colors hover:bg-accent/60 focus-visible:ring-2 focus-visible:ring-ring data-panel-open:[&_svg]:rotate-90 md:h-7">
+            <ChevronRight
+              aria-hidden="true"
+              className="size-3.5 shrink-0 text-muted-foreground transition-transform duration-200 motion-reduce:transition-none"
+            />
+            <span className="truncate">{title}</span>
+            {conversations.length > 0 ? (
+              <span className="font-normal text-muted-foreground tabular-nums">
+                {conversations.length}
+              </span>
+            ) : null}
+            {hasHiddenUnread ? <UnreadDot /> : null}
+          </CollapsibleTrigger>
         </h2>
         {action}
       </div>
-      {children.length > 0 ? (
-        <ul className="mt-1">{children}</ul>
-      ) : (
-        <p className="px-2 py-1.5 text-xs text-muted-foreground">{empty}</p>
-      )}
-    </section>
+      <CollapsiblePanel>
+        {conversations.length > 0 ? (
+          <ul className="ps-3 pt-0.5">{conversations.map(renderItem)}</ul>
+        ) : (
+          <p className="py-1.5 ps-6 text-xs text-muted-foreground">{empty}</p>
+        )}
+      </CollapsiblePanel>
+    </Collapsible>
   );
 }

@@ -2471,7 +2471,11 @@
 			"retry": "Retry",
 			"discard": "Discard",
 			"groupLabel": "Message the group {{name}}",
-			"projectLabel": "Message everyone on {{name}}"
+			"projectLabel": "Message everyone on {{name}}",
+			"emoji": "Add emoji",
+			"formatting": "Show formatting",
+			"expand": "Larger text box",
+			"expandedHint": "Enter for a new line, Ctrl+Enter or ⌘+Enter to send"
 		},
 		"errors": {
 			"openDirect": "Couldn't open the chat. That person may no longer be in this workspace.",
@@ -2505,6 +2509,20 @@
 		},
 		"project": {
 			"open": "Open project chat"
+		},
+		"format": {
+			"label": "Formatting",
+			"bold": "Bold",
+			"italic": "Italic",
+			"strike": "Strikethrough",
+			"link": "Link",
+			"heading": "Heading",
+			"bulletList": "Bulleted list",
+			"orderedList": "Numbered list",
+			"taskList": "Checklist",
+			"quote": "Quote",
+			"code": "Inline code",
+			"codeBlock": "Code block"
 		}
 	}
 }

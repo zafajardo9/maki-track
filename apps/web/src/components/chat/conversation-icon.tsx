@@ -1,8 +1,16 @@
-import { Hash, Users } from "lucide-react";
+import { Building2, Users } from "lucide-react";
 import icons from "@/constants/project-icons";
 import type { ChatConversation } from "@/lib/chat";
 import { cn } from "@/lib/cn";
 import { ChatAvatar } from "./chat-avatar";
+
+// Color and shape both differ, so color is never the only cue.
+const kindStyles = {
+  shared: "rounded-full bg-primary text-primary-foreground",
+  project: "rounded-md bg-info/15 text-info-foreground",
+  group: "rounded-full bg-success/15 text-success-foreground",
+  direct: "rounded-full bg-muted text-muted-foreground",
+};
 
 /** Decorative: the conversation's name is always shown next to it. */
 export function ConversationIcon({
@@ -23,12 +31,13 @@ export function ConversationIcon({
     kind === "project"
       ? (icons[project?.icon as keyof typeof icons] ?? icons.Layout)
       : kind === "group"
-        ? Hash
-        : Users;
+        ? Users
+        : Building2;
   return (
     <span
       className={cn(
-        "flex size-8 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground",
+        "flex size-8 shrink-0 items-center justify-center",
+        kindStyles[kind],
         className,
       )}
     >

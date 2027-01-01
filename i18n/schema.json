@@ -10236,6 +10236,18 @@
 						},
 						"projectLabel": {
 							"type": "string"
+						},
+						"emoji": {
+							"type": "string"
+						},
+						"formatting": {
+							"type": "string"
+						},
+						"expand": {
+							"type": "string"
+						},
+						"expandedHint": {
+							"type": "string"
 						}
 					},
 					"required": [
@@ -10254,7 +10266,11 @@
 						"retry",
 						"discard",
 						"groupLabel",
-						"projectLabel"
+						"projectLabel",
+						"emoji",
+						"formatting",
+						"expand",
+						"expandedHint"
 					]
 				},
 				"errors": {
@@ -10382,6 +10398,62 @@
 						}
 					},
 					"required": ["open"]
+				},
+				"format": {
+					"type": "object",
+					"additionalProperties": false,
+					"properties": {
+						"label": {
+							"type": "string"
+						},
+						"bold": {
+							"type": "string"
+						},
+						"italic": {
+							"type": "string"
+						},
+						"strike": {
+							"type": "string"
+						},
+						"link": {
+							"type": "string"
+						},
+						"heading": {
+							"type": "string"
+						},
+						"bulletList": {
+							"type": "string"
+						},
+						"orderedList": {
+							"type": "string"
+						},
+						"taskList": {
+							"type": "string"
+						},
+						"quote": {
+							"type": "string"
+						},
+						"code": {
+							"type": "string"
+						},
+						"codeBlock": {
+							"type": "string"
+						}
+					},
+					"required": [
+						"label",
+						"bold",
+						"italic",
+						"strike",
+						"link",
+						"heading",
+						"bulletList",
+						"orderedList",
+						"taskList",
+						"quote",
+						"code",
+						"codeBlock"
+					]
 				}
 			},
 			"required": [
@@ -10394,7 +10466,8 @@
 				"errors",
 				"newGroup",
 				"group",
-				"project"
+				"project",
+				"format"
 			]
 		}
 	},

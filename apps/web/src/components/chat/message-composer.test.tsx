@@ -25,6 +25,16 @@ Range.prototype.getClientRects = () => [] as unknown as DOMRectList;
 Range.prototype.getBoundingClientRect = () => new DOMRect();
 Element.prototype.getClientRects = () => [] as unknown as DOMRectList;
 
+// Recent Node versions shadow jsdom's localStorage with an unset global.
+vi.hoisted(() => {
+  const items = new Map<string, string>();
+  vi.stubGlobal("localStorage", {
+    getItem: (key: string) => items.get(key) ?? null,
+    setItem: (key: string, value: string) => items.set(key, value),
+    removeItem: (key: string) => items.delete(key),
+  });
+});
+
 const onSend = vi.fn();
 const onUpload = vi.fn<(file: File) => Promise<UploadedAsset>>();
 
@@ -80,6 +90,45 @@ describe("MessageComposer", () => {
     expect(onSend).not.toHaveBeenCalled();
     fireEvent.keyDown(editable, { key: "Enter", ctrlKey: true });
     expect(onSend).toHaveBeenCalledOnce();
+  });
+
+  it("starts a paragraph on Shift+Enter, where Markdown works again", async () => {
+    const { editable } = await open("one");
+    fireEvent.keyDown(editable, { key: "Enter", shiftKey: true });
+    expect(editable.querySelectorAll("p")).toHaveLength(2);
+    expect(onSend).not.toHaveBeenCalled();
+  });
+
+  it("writes lines on Enter in the larger box, and shrinks after sending", async () => {
+    const { editable } = await open("one");
+    const expand = screen.getByRole("button", {
+      name: "Larger text box",
+    });
+    fireEvent.click(expand);
+    fireEvent.keyDown(editable, { key: "Enter" });
+    expect(onSend).not.toHaveBeenCalled();
+    fireEvent.keyDown(editable, { key: "Enter", ctrlKey: true });
+    expect(onSend).toHaveBeenCalledOnce();
+    expect(expand).toHaveAttribute("aria-pressed", "false");
+  });
+
+  it("formats from the toolbar and shows what is active", async () => {
+    await open("one");
+    const list = screen.getByRole("button", {
+      name: "Bulleted list",
+    });
+    fireEvent.click(list);
+    await waitFor(() => expect(list).toHaveAttribute("aria-pressed", "true"));
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    expect(onSend).toHaveBeenCalledWith("- one");
+  });
+
+  it("does not send the message when a link is added", async () => {
+    await open("one");
+    fireEvent.click(screen.getByRole("button", { name: "Link" }));
+    const url = await screen.findByPlaceholderText("https://");
+    fireEvent.submit(url.closest("form") as HTMLFormElement);
+    expect(onSend).not.toHaveBeenCalled();
   });
 
   it("holds the message until its file has uploaded", async () => {

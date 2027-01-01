@@ -8,6 +8,8 @@ export function isWeekStartDay(value: number): value is WeekStartDay {
   return WEEK_START_DAYS.some((day) => day === value);
 }
 
+export type ChatSection = "projects" | "groups" | "direct";
+
 type UserPreferencesStore = {
   theme: "light" | "dark" | "system";
   setTheme: (
@@ -38,6 +40,12 @@ type UserPreferencesStore = {
   togglePriority: () => void;
   resetDisplayPreferences: () => void;
 
+  collapsedChatSections: ChatSection[];
+  setChatSectionOpen: (section: ChatSection, open: boolean) => void;
+
+  showChatFormatting: boolean;
+  setShowChatFormatting: (show: boolean) => void;
+
   sidebarDefaultOpen: boolean;
   setSidebarDefaultOpen: (open: boolean) => void;
 
@@ -48,6 +56,20 @@ type UserPreferencesStore = {
 export const useUserPreferencesStore = create<UserPreferencesStore>()(
   persist(
     (set) => ({
+      collapsedChatSections: [],
+      setChatSectionOpen: (section, open) =>
+        set((state) => {
+          const others = state.collapsedChatSections.filter(
+            (item) => item !== section,
+          );
+          return {
+            collapsedChatSections: open ? others : [...others, section],
+          };
+        }),
+
+      showChatFormatting: true,
+      setShowChatFormatting: (show) => set({ showChatFormatting: show }),
+
       theme: "dark",
       setTheme: (
         theme: "light" | "dark" | "system",

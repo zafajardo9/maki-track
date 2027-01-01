@@ -2410,7 +2410,11 @@
 			"placeholder": "Write a message",
 			"uploading": "Uploading. You can send when it finishes.",
 			"groupLabel": "Message the group {{name}}",
-			"projectLabel": "Message everyone on {{name}}"
+			"projectLabel": "Message everyone on {{name}}",
+			"emoji": "Add emoji",
+			"expand": "Larger text box",
+			"expandedHint": "Enter for a new line, Ctrl+Enter or ⌘+Enter to send",
+			"formatting": "Show formatting"
 		},
 		"conversation": {
 			"back": "Back to conversations",
@@ -2496,6 +2500,20 @@
 		},
 		"project": {
 			"open": "Open project chat"
+		},
+		"format": {
+			"bold": "Bold",
+			"bulletList": "Bulleted list",
+			"code": "Inline code",
+			"codeBlock": "Code block",
+			"heading": "Heading",
+			"italic": "Italic",
+			"label": "Formatting",
+			"link": "Link",
+			"orderedList": "Numbered list",
+			"quote": "Quote",
+			"strike": "Strikethrough",
+			"taskList": "Checklist"
 		}
 	}
 }

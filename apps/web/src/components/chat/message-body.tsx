@@ -37,6 +37,13 @@ const MARK_TAGS: Record<string, string> = {
   code: "code",
 };
 
+// Keep in step with the editor's headings in message-composer.tsx.
+const HEADING_CLASSES: Record<number, string> = {
+  1: "text-xl font-bold",
+  2: "text-lg font-semibold",
+  3: "text-base font-semibold",
+};
+
 const BLOCK_TAGS: Record<string, string> = {
   paragraph: "p",
   bulletList: "ul",
@@ -88,7 +95,11 @@ function Node({ node }: { node: JSONContent }): ReactNode {
       return <hr className="border-border" />;
     case "heading":
       // Page headings belong to the app, so a message's do not join them.
-      return <p className="text-base font-semibold">{children}</p>;
+      return (
+        <p className={HEADING_CLASSES[Number(attrs.level)] ?? "font-semibold"}>
+          {children}
+        </p>
+      );
     case "orderedList":
       return <ol start={Number(attrs.start) || 1}>{children}</ol>;
     case "codeBlock":

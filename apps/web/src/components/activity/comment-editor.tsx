@@ -94,6 +94,8 @@ type CommentEditorProps = {
   ensureTaskId?: () => Promise<string | null>;
   showQuickAttachButton?: boolean;
   onAttachActionChange?: (attach: (() => void) | null) => void;
+  /** Hands out the editor, for controls that live outside this component. */
+  onEditorChange?: (editor: Editor | null) => void;
   /** Stores files somewhere other than a task. Takes precedence over taskId. */
   uploadFile?: (file: File) => Promise<UploadedAsset>;
   onUploadingChange?: (isUploading: boolean) => void;
@@ -198,6 +200,7 @@ export default function CommentEditor({
   ensureTaskId,
   showQuickAttachButton = true,
   onAttachActionChange,
+  onEditorChange,
   uploadFile,
   onUploadingChange,
   submitOnEnter = false,
@@ -707,6 +710,15 @@ export default function CommentEditor({
                 submit();
                 return true;
               },
+              // A paragraph, not a line break, so that Markdown such as "- "
+              // or "# " also works on the new line.
+              "Shift-Enter": ({ editor: activeEditor }) => {
+                const { $from } = activeEditor.state.selection;
+                if (!submitOnEnterRef.current) return false;
+                if ($from.depth > 1 || $from.parent.type.spec.code)
+                  return false;
+                return activeEditor.commands.splitBlock();
+              },
             };
           },
         }),
@@ -993,6 +1005,12 @@ export default function CommentEditor({
       onAttachActionChange(null);
     };
   }, [editor, onAttachActionChange, openImagePicker]);
+
+  useEffect(() => {
+    if (!onEditorChange) return;
+    onEditorChange(editor);
+    return () => onEditorChange(null);
+  }, [editor, onEditorChange]);
 
   useEffect(() => {
     if (!editor || !shikiHighlighter) return;
