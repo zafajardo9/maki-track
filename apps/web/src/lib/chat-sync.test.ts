@@ -51,13 +51,17 @@ function message(index: number, senderId = "bob"): ChatMessage {
 
 function conversation(
   id: string,
-  kind: "shared" | "direct",
+  kind: ChatConversation["kind"],
   lastMessageAt: string | null = null,
 ): ChatConversation {
   return {
     id,
     workspaceId: "w1",
     kind,
+    name: kind === "group" ? id : null,
+    project:
+      kind === "project" ? { id: `p-${id}`, name: id, icon: null } : null,
+    members: [],
     peer:
       kind === "direct" ? { id: `peer-${id}`, name: id, image: null } : null,
     canSend: true,
@@ -180,6 +184,11 @@ describe("handleChatMessage", () => {
   beforeEach(() => {
     client.setQueryData<ChatConversationList>(listKey, {
       shared: conversation("room", "shared"),
+      projects: [conversation("p1", "project"), conversation("p2", "project")],
+      groups: [
+        conversation("g2", "group", message(5).createdAt),
+        conversation("g1", "group", message(1).createdAt),
+      ],
       direct: [
         conversation("c2", "direct", message(5).createdAt),
         conversation("c1", "direct", message(1).createdAt),
@@ -194,6 +203,20 @@ describe("handleChatMessage", () => {
       ["c2", false],
     ]);
     expect(list()?.shared.hasUnread).toBe(false);
+    expect(client.getQueryState(listKey)?.isInvalidated).toBe(false);
+  });
+
+  it("reorders groups by activity but keeps projects in sidebar order", () => {
+    handleChatMessage(client, "me", event("g1"));
+    handleChatMessage(client, "me", event("p2"));
+    expect(list()?.groups.map((item) => [item.id, item.hasUnread])).toEqual([
+      ["g1", true],
+      ["g2", false],
+    ]);
+    expect(list()?.projects.map((item) => [item.id, item.hasUnread])).toEqual([
+      ["p1", false],
+      ["p2", true],
+    ]);
     expect(client.getQueryState(listKey)?.isInvalidated).toBe(false);
   });
 
@@ -235,6 +258,25 @@ describe("refreshChatAccess", () => {
     const kept = Object.keys(useChatStore.getState().compose);
     expect(kept).toHaveLength(1);
     expect(kept[0]).toContain("w2");
+  });
+
+  it("drops the history of a group or project that is no longer listed", async () => {
+    const kept = { ...target, conversationId: "room" };
+    client.setQueryData<ChatThread>(chatKeys.thread(kept), {
+      messages: [message(2)],
+      hasOlder: false,
+      cursor: "m2",
+    });
+    getChatConversations.mockResolvedValue({
+      shared: conversation("room", "shared"),
+      projects: [],
+      groups: [],
+      direct: [],
+    });
+    await refreshChatAccess(client, "me", "w1");
+    expect(client.getQueryData(key)).toBeUndefined();
+    expect(client.getQueryData(chatKeys.thread(kept))).toBeDefined();
+    expect(client.getQueryData(chatKeys.thread(other))).toBeDefined();
   });
 
   it("keeps everything when the check merely fails to connect", async () => {

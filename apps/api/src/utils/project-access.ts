@@ -14,6 +14,17 @@ import { hasWorkspacePermission } from "./require-workspace-permission";
 
 export type ProjectAccessMode = "workspace" | "restricted";
 
+/** Owners, admins, and roles with "Access all projects". Fails closed. */
+function grantsAllProjects(role: string, permission: string | null) {
+  if (role === "owner" || role === "admin") return true;
+  try {
+    const actions: unknown = JSON.parse(permission ?? "{}").project;
+    return Array.isArray(actions) && actions.includes("access_all");
+  } catch {
+    return false;
+  }
+}
+
 // Resolve editable role JSON in code, using the same fail-closed parsing as
 // workspace permissions. SQL filters apply before limits and aggregates.
 export async function projectAccessCondition(userId: string): Promise<SQL> {
@@ -39,15 +50,7 @@ export async function projectAccessCondition(userId: string): Promise<SQL> {
     )
     .where(eq(workspaceUserTable.userId, userId));
   const allProjects = memberships
-    .filter((member) => {
-      if (member.role === "owner" || member.role === "admin") return true;
-      try {
-        const actions: unknown = JSON.parse(member.permission ?? "{}").project;
-        return Array.isArray(actions) && actions.includes("access_all");
-      } catch {
-        return false;
-      }
-    })
+    .filter((member) => grantsAllProjects(member.role, member.permission))
     .map((member) => member.workspaceId);
   return (
     or(
@@ -83,6 +86,52 @@ export async function canAccessProject(userId: string, projectId: string) {
     )
     .limit(1);
   return Boolean(row);
+}
+
+/**
+ * Workspace members who can access a project. The same rule as
+ * projectAccessCondition, answered for everyone at once.
+ */
+export async function getProjectAudience(projectId: string): Promise<string[]> {
+  const rows = await db
+    .select({
+      userId: workspaceUserTable.userId,
+      role: workspaceUserTable.role,
+      instanceRole: userTable.role,
+      permission: workspaceRoleTable.permission,
+      accessMode: projectTable.accessMode,
+      membershipId: projectMemberTable.id,
+    })
+    .from(projectTable)
+    .innerJoin(
+      workspaceUserTable,
+      eq(workspaceUserTable.workspaceId, projectTable.workspaceId),
+    )
+    .innerJoin(userTable, eq(userTable.id, workspaceUserTable.userId))
+    .leftJoin(
+      workspaceRoleTable,
+      and(
+        eq(workspaceRoleTable.workspaceId, workspaceUserTable.workspaceId),
+        eq(workspaceRoleTable.role, workspaceUserTable.role),
+      ),
+    )
+    .leftJoin(
+      projectMemberTable,
+      and(
+        eq(projectMemberTable.projectId, projectTable.id),
+        eq(projectMemberTable.workspaceMemberId, workspaceUserTable.id),
+      ),
+    )
+    .where(eq(projectTable.id, projectId));
+
+  const allowed = rows.filter(
+    (row) =>
+      row.accessMode === "workspace" ||
+      row.membershipId !== null ||
+      row.instanceRole === "admin" ||
+      grantsAllProjects(row.role, row.permission),
+  );
+  return [...new Set(allowed.map((row) => row.userId))];
 }
 
 export async function assertProjectAccess(userId: string, projectId: string) {

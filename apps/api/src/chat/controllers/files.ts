@@ -115,7 +115,9 @@ export async function downloadFile({
     })
     .from(file)
     .innerJoin(conversation, eq(file.conversationId, conversation.id))
-    .where(and(eq(file.id, fileId), visibleConversation(userId, workspaceId)));
+    .where(
+      and(eq(file.id, fileId), await visibleConversation(userId, workspaceId)),
+    );
 
   // The same answer for a missing file and for one in someone else's chat.
   if (!stored) throw new HTTPException(404, { message: "File not found" });

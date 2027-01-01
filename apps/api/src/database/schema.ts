@@ -313,8 +313,9 @@ export const workspaceRoleTable = pgTable(
   ],
 );
 
-// One shared room per workspace, plus one direct conversation per unordered pair
-// of members. Chat is workspace-scoped and never derives access from projects.
+// One shared room per workspace, one direct conversation per unordered pair of
+// members, one room per project, and any number of named groups. Only project
+// rooms derive access from projects; groups use chat_member.
 export const chatConversationTable = pgTable(
   "chat_conversation",
   {
@@ -327,7 +328,15 @@ export const chatConversationTable = pgTable(
         onDelete: "cascade",
         onUpdate: "cascade",
       }),
-    kind: text("kind").$type<"shared" | "direct">().notNull(),
+    kind: text("kind")
+      .$type<"shared" | "direct" | "group" | "project">()
+      .notNull(),
+    // Groups only. The other kinds take their name from elsewhere.
+    name: text("name"),
+    projectId: text("project_id").references(() => projectTable.id, {
+      onDelete: "cascade",
+      onUpdate: "cascade",
+    }),
     // Participants are stored in code-unit order so a pair has one spelling.
     // A deleted account leaves null here; the names keep history attributable.
     participantAId: text("participant_a_id").references(() => userTable.id, {
@@ -348,11 +357,21 @@ export const chatConversationTable = pgTable(
     uniqueIndex("chat_conversation_direct_unique")
       .on(table.workspaceId, table.participantAId, table.participantBId)
       .where(sql`${table.kind} = 'direct'`),
+    uniqueIndex("chat_conversation_project_unique").on(table.projectId),
+    index("chat_conversation_workspace_idx").on(table.workspaceId),
     index("chat_conversation_participant_a_idx").on(table.participantAId),
     index("chat_conversation_participant_b_idx").on(table.participantBId),
     check(
       "chat_conversation_kind_check",
-      sql`${table.kind} in ('shared', 'direct')`,
+      sql`${table.kind} in ('shared', 'direct', 'group', 'project')`,
+    ),
+    check(
+      "chat_conversation_group_has_name",
+      sql`(${table.kind} = 'group') = (${table.name} is not null)`,
+    ),
+    check(
+      "chat_conversation_project_has_project",
+      sql`(${table.kind} = 'project') = (${table.projectId} is not null)`,
     ),
     check(
       "chat_conversation_shared_has_no_participants",
@@ -364,6 +383,25 @@ export const chatConversationTable = pgTable(
       "chat_conversation_participant_order",
       sql`${table.participantAId} collate "C" < ${table.participantBId} collate "C"`,
     ),
+  ],
+);
+
+// Who is in a group. Tied to workspace membership, so leaving the workspace
+// leaves its groups too, and rejoining does not restore them.
+export const chatMemberTable = pgTable(
+  "chat_member",
+  {
+    conversationId: text("conversation_id")
+      .notNull()
+      .references(() => chatConversationTable.id, { onDelete: "cascade" }),
+    workspaceMemberId: text("workspace_member_id")
+      .notNull()
+      .references(() => workspaceUserTable.id, { onDelete: "cascade" }),
+    joinedAt: timestamp("joined_at", { mode: "date", precision: 3 }).notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.conversationId, table.workspaceMemberId] }),
+    index("chat_member_workspace_member_idx").on(table.workspaceMemberId),
   ],
 );
 

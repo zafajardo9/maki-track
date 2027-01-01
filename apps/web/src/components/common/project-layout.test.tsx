@@ -48,6 +48,10 @@ vi.mock("@/components/shared/modals/create-project-modal", () => ({
   default: () => null,
 }));
 
+vi.mock("@/components/project/project-chat-button", () => ({
+  ProjectChatButton: () => <button type="button">Chat</button>,
+}));
+
 vi.mock("@/hooks/use-project-websocket", () => ({
   useProjectWebSocket: vi.fn(),
 }));

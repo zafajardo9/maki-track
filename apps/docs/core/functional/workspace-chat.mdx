@@ -1,6 +1,6 @@
 ---
 title: Chat with Your Workspace
-description: Ask the whole team in the shared room, message one coworker privately, and share files
+description: Chat with the whole team, a project, a private group, or one coworker, and share files
 ---
 
 Every workspace has a **Chat** page in the sidebar, between **Projects** and **Members**. There is nothing to set up, and it works the same whether or not people share a project.
@@ -9,7 +9,23 @@ Every workspace has a **Chat** page in the sidebar, between **Projects** and **M
 
 Chat opens in the workspace's shared room. Every current member, including viewers, can read its full history and send messages. New members can read what was written before they joined.
 
-Chat is separate from projects. Giving someone a public project link never gives them access to chat.
+Giving someone a public project link never gives them access to chat.
+
+## Project chat
+
+Every active project has its own room, listed under **Projects** in Chat. You can also open it with the **Chat** button at the top of the project. There is nothing to set up.
+
+Everyone who can open the project can read the room's full history and send messages, including viewers. That follows [project access](/core/functional/project-access): in a project limited to selected members, only those members, workspace owners and admins, and roles with **Access all projects** can see the room. Someone removed from the project loses its chat at once.
+
+Archiving a project takes its room off the list, and restoring the project brings it back. Deleting a project deletes its chat.
+
+## Groups
+
+Create a group to talk with some of your coworkers privately. In **Chat**, select the plus button beside **Groups**, enter a name, and choose people. Any member, including viewers, can create one, and it appears for everyone in it straight away.
+
+Only people in the group can find or read it in Maki. Workspace admins and owners cannot, unless they are in it.
+
+Open **Group details** at the top of the group to rename it, add or remove people, or leave. Everyone in the group can do this. People you add can read earlier messages. When the last person leaves, the group and its messages are deleted.
 
 ## Direct messages
 
@@ -37,7 +53,7 @@ Your coworker sees a new conversation once you send the first message.
 
 Select the paperclip, or paste or drop files into the text box. You can attach several at once and add text beside them, then send when the upload finishes. Images appear in the conversation, and other files appear as a card to download.
 
-Only people who can read the conversation can open its files. In a direct message that means the two of you. Copying a file's link into another chat does not give anyone else access.
+Only people who can read the conversation can open its files. In a direct message that means the two of you, and in a group its current members. Copying a file's link into another chat does not give anyone else access.
 
 Uploads use the same [ImageKit storage](/core/installation/object-storage-and-image-uploads) and size limit as task files, which is 10 MB by default. Without storage configured, chat still works for text. Removing a file from a message before you send it does not delete it from storage.
 
@@ -47,7 +63,7 @@ A dot marks conversations with new messages. Nobody else can see what you have r
 
 ## When someone leaves
 
-A person who leaves the workspace, or is removed, loses access to its chat at once. Their earlier messages stay. A direct conversation with them becomes read-only for the person who remains, and continues where it stopped if they rejoin.
+A person who leaves the workspace, or is removed, loses access to its chat at once. Their earlier messages stay. A direct conversation with them becomes read-only for the person who remains, and continues where it stopped if they rejoin. They also leave every group, and someone has to add them again if they come back.
 
 ## Related
 

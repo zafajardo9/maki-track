@@ -12,6 +12,7 @@ import {
 import useChatConversations from "@/hooks/queries/chat/use-chat-conversations";
 import { usePendingInvitations } from "@/hooks/queries/invitation/use-pending-invitations";
 import useActiveWorkspace from "@/hooks/queries/workspace/use-active-workspace";
+import { allConversations } from "@/lib/chat";
 
 export function NavMain() {
   const { t } = useTranslation();
@@ -24,7 +25,7 @@ export function NavMain() {
 
   const pendingCount = invitations.length;
   const hasNewMessages = Boolean(
-    chat && [chat.shared, ...chat.direct].some((item) => item.hasUnread),
+    chat && allConversations(chat).some((item) => item.hasUnread),
   );
 
   const navItems = [

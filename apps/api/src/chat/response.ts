@@ -4,7 +4,33 @@ export const chatConversationSchema = z
   .object({
     id: z.string(),
     workspaceId: z.string(),
-    kind: z.enum(["shared", "direct"]),
+    kind: z.enum(["shared", "direct", "group", "project"]),
+    name: z
+      .string()
+      .nullable()
+      .openapi({ description: "The group's name, or null for other kinds." }),
+    project: z
+      .object({
+        id: z.string(),
+        name: z.string(),
+        icon: z.string().nullable(),
+      })
+      .nullable()
+      .openapi({
+        description: "The project this room belongs to, or null otherwise.",
+      }),
+    members: z
+      .array(
+        z.object({
+          id: z.string(),
+          name: z.string(),
+          image: z.string().nullable(),
+        }),
+      )
+      .openapi({
+        description:
+          "Everyone in a group, including the caller. Empty for other kinds.",
+      }),
     peer: z
       .object({
         id: z.string().nullable().openapi({
@@ -15,7 +41,8 @@ export const chatConversationSchema = z
       })
       .nullable()
       .openapi({
-        description: "The other participant, or null in the shared room.",
+        description:
+          "The other participant in a direct chat, or null otherwise.",
       }),
     canSend: z.boolean().openapi({
       description:
@@ -29,6 +56,14 @@ export const chatConversationSchema = z
 export const chatConversationListSchema = z
   .object({
     shared: chatConversationSchema,
+    projects: z.array(chatConversationSchema).openapi({
+      description:
+        "One room per active project the caller can access, in sidebar order.",
+    }),
+    groups: z.array(chatConversationSchema).openapi({
+      description:
+        "Groups the caller belongs to, most recent first. Groups without messages come first.",
+    }),
     direct: z.array(chatConversationSchema).openapi({
       description:
         "The caller's direct conversations that have messages, most recent first.",
@@ -77,3 +112,7 @@ export const chatFileSchema = z
 export const chatReadSchema = z
   .object({ success: z.literal(true) })
   .openapi("ChatReadResult");
+
+export const chatGroupMemberRemovedSchema = z
+  .object({ success: z.literal(true) })
+  .openapi("ChatGroupMemberRemoved");

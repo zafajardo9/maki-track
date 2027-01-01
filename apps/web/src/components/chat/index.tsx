@@ -5,11 +5,13 @@ import useAuth from "@/components/providers/auth-provider/hooks/use-auth";
 import { Button } from "@/components/ui/button";
 import useChatConversation from "@/hooks/queries/chat/use-chat-conversation";
 import useChatConversations from "@/hooks/queries/chat/use-chat-conversations";
+import { allConversations } from "@/lib/chat";
 import { isChatAccessError } from "@/lib/chat-sync";
 import { cn } from "@/lib/cn";
 import { ChatUnavailable } from "./chat-unavailable";
 import { ConversationList } from "./conversation-list";
 import { ConversationView } from "./conversation-view";
+import { NewGroupDialog } from "./new-group-dialog";
 import { NewMessageDialog } from "./new-message-dialog";
 
 type ChatProps = {
@@ -30,13 +32,14 @@ export function Chat({
   const navigate = useNavigate();
   const viewportHeight = useVisualViewportHeight();
   const [isNewMessageOpen, setIsNewMessageOpen] = useState(false);
+  const [isNewGroupOpen, setIsNewGroupOpen] = useState(false);
   // Small screens show the list or the conversation, never both.
   const [isListOpen, setIsListOpen] = useState(false);
 
   const conversations = useChatConversations(workspaceId);
   const list = conversations.data;
   const listed = list
-    ? [list.shared, ...list.direct].find(
+    ? allConversations(list).find(
         (item) => item.id === (conversationId ?? list.shared.id),
       )
     : undefined;
@@ -113,10 +116,10 @@ export function Chat({
     >
       <ConversationList
         workspaceName={workspaceName}
-        shared={list.shared}
-        direct={direct}
+        list={{ ...list, direct }}
         activeId={active?.id}
         onSelect={(item) => open(item.kind === "shared" ? undefined : item.id)}
+        onNewGroup={() => setIsNewGroupOpen(true)}
         onNewMessage={() => setIsNewMessageOpen(true)}
         className={cn(
           "w-full shrink-0 border-border md:flex md:w-60 md:border-e",
@@ -158,6 +161,11 @@ export function Chat({
         workspaceId={workspaceId}
         open={isNewMessageOpen}
         onClose={() => setIsNewMessageOpen(false)}
+      />
+      <NewGroupDialog
+        workspaceId={workspaceId}
+        open={isNewGroupOpen}
+        onClose={() => setIsNewGroupOpen(false)}
       />
     </div>
   );

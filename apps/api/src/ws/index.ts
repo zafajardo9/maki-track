@@ -417,6 +417,15 @@ subscribeToEvent<{
   },
 );
 
+subscribeToEvent<{ workspaceId: string; userIds: string[] }>(
+  "chat.access_changed",
+  async ({ workspaceId, userIds }) => {
+    for (const userId of new Set(userIds)) {
+      broadcastToUser(userId, { type: "CHAT_ACCESS_CHANGED", workspaceId });
+    }
+  },
+);
+
 for (const eventName of taskUpdateEvents) {
   subscribeToEvent<TaskEvent>(eventName, async (data) => {
     const { projectId, initiatorId } = data;

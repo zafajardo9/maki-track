@@ -6,6 +6,10 @@ import db, { schema } from "../../apps/api/src/database";
 import { publishEvent } from "../../apps/api/src/events";
 import { createApp } from "../../apps/api/src/index";
 import {
+  canAccessProject,
+  getProjectAudience,
+} from "../../apps/api/src/utils/project-access";
+import {
   addUserConnection,
   initializeWebSocketAdapter,
   removeUserConnection,
@@ -21,7 +25,10 @@ import {
 type User = typeof schema.userTable.$inferSelect;
 type Conversation = {
   id: string;
-  kind: "shared" | "direct";
+  kind: "shared" | "direct" | "group" | "project";
+  name: string | null;
+  project: { id: string; name: string } | null;
+  members: { id: string; name: string }[];
   peer: { id: string | null; name: string } | null;
   canSend: boolean;
   hasUnread: boolean;
@@ -100,6 +107,8 @@ async function list(f: Fixture, user: User, workspaceId = f.workspaceId) {
   expect(response.status).toBe(200);
   return (await response.json()) as {
     shared: Conversation;
+    projects: Conversation[];
+    groups: Conversation[];
     direct: Conversation[];
   };
 }
@@ -145,6 +154,54 @@ async function history(
   return (await response.json()) as Page;
 }
 
+async function createGroup(
+  f: Fixture,
+  user: User,
+  name: string,
+  ...people: User[]
+) {
+  const response = await f.as(user)(`/chat/${f.workspaceId}/groups`, "POST", {
+    name,
+    userIds: people.map((person) => person.id),
+  });
+  expect(response.status).toBe(200);
+  return (await response.json()) as Conversation;
+}
+
+const removeFromGroup = (f: Fixture, user: User, id: string, removed: User) =>
+  f.as(user)(
+    `/chat/${f.workspaceId}/groups/${id}/members/${removed.id}`,
+    "DELETE",
+  );
+
+/** Every way to reach a conversation, for someone who must not. */
+async function expectNoAccess(
+  f: Fixture,
+  user: User,
+  id: string,
+  messageId: string,
+) {
+  const base = `/chat/${f.workspaceId}/conversations/${id}`;
+  const as = f.as(user);
+  const attempts = [
+    await as(base),
+    await as(`${base}/messages`),
+    await as(`${base}/messages`, "POST", {
+      body: "Let me in",
+      requestId: randomUUID(),
+    }),
+    await as(`${base}/read`, "PUT", { messageId }),
+    await as(`/chat/${f.workspaceId}/groups/${id}`, "PATCH", { name: "Mine" }),
+    await as(`/chat/${f.workspaceId}/groups/${id}/members`, "POST", {
+      userIds: [user.id],
+    }),
+    await removeFromGroup(f, user, id, f.alice),
+  ];
+  expect(attempts.map((response) => response.status)).toEqual(
+    attempts.map(() => 404),
+  );
+}
+
 function listen(userId: string) {
   const socket = { send: vi.fn(), close: vi.fn(), readyState: 1 };
   const connection = addUserConnection(userId, socket as never);
@@ -153,6 +210,10 @@ function listen(userId: string) {
       socket.send.mock.calls
         .map(([payload]) => JSON.parse(payload as string))
         .filter((event) => event.type === "CHAT_MESSAGE_CREATED"),
+    accessChanges: () =>
+      socket.send.mock.calls.filter(([payload]) =>
+        (payload as string).includes("CHAT_ACCESS_CHANGED"),
+      ).length,
     raw: () => socket.send.mock.calls.map(([payload]) => payload).join("\n"),
     close: () => removeUserConnection(userId, connection),
   };
@@ -523,6 +584,285 @@ describe("Workspace chat", () => {
       { id, canSend: false, peer: { id: null, name: "Bob" } },
     ]);
     expect((await send(f, f.alice, id, "Hello?")).status).toBe(403);
+  });
+
+  describe("groups", () => {
+    it("is open to its members only, whatever anyone else's role", async () => {
+      const f = await fixture();
+      // Bob is a viewer: starting a group needs no editing rights.
+      const group = await createGroup(f, f.bob, "  Launch  ", f.alice, f.alice);
+      expect(group).toMatchObject({
+        kind: "group",
+        name: "Launch",
+        canSend: true,
+        members: [{ name: "Alice" }, { name: "Bob" }],
+      });
+      // Visible to everyone in it straight away, before any message.
+      expect((await list(f, f.alice)).groups).toMatchObject([{ id: group.id }]);
+
+      const sent = (await (
+        await send(f, f.alice, group.id, "Ready?")
+      ).json()) as Message;
+      expect((await list(f, f.bob)).groups).toMatchObject([
+        { id: group.id, hasUnread: true },
+      ]);
+
+      await db
+        .update(schema.userTable)
+        .set({ role: "admin" })
+        .where(eq(schema.userTable.id, f.carol.id));
+      expect((await list(f, f.carol)).groups).toEqual([]);
+      await expectNoAccess(f, f.carol, group.id, sent.id);
+      expect((await history(f, f.bob, group.id)).messages).toHaveLength(1);
+    });
+
+    it("lets members rename it, add people, and remove people", async () => {
+      const f = await fixture();
+      const { id } = await createGroup(f, f.alice, "Launch", f.bob);
+      const sent = (await (
+        await send(f, f.alice, id, "Before Carol")
+      ).json()) as Message;
+      const path = `/chat/${f.workspaceId}/groups/${id}`;
+
+      const renamed = await f.as(f.bob)(path, "PATCH", { name: "Launch day" });
+      expect(await renamed.json()).toMatchObject({ name: "Launch day" });
+
+      const added = await f.as(f.bob)(`${path}/members`, "POST", {
+        userIds: [f.carol.id, f.alice.id],
+      });
+      expect(((await added.json()) as Conversation).members).toHaveLength(3);
+      // Carol can read what came before, but it is not flagged as new.
+      expect((await history(f, f.carol, id)).messages).toHaveLength(1);
+      expect((await list(f, f.carol)).groups).toMatchObject([
+        { id, hasUnread: false },
+      ]);
+
+      expect((await removeFromGroup(f, f.alice, id, f.bob)).status).toBe(200);
+      await expectNoAccess(f, f.bob, id, sent.id);
+      expect((await list(f, f.bob)).groups).toEqual([]);
+    });
+
+    it("is deleted when the last person leaves", async () => {
+      const f = await fixture();
+      const { id } = await createGroup(f, f.alice, "Short-lived", f.bob);
+      await send(f, f.alice, id, "Bye");
+      const leaves = [
+        await removeFromGroup(f, f.alice, id, f.alice),
+        await removeFromGroup(f, f.bob, id, f.bob),
+      ];
+      expect(leaves.map((response) => response.status)).toEqual([200, 200]);
+      expect(await db.$count(schema.chatMessageTable)).toBe(0);
+      expect(
+        await db.$count(
+          schema.chatConversationTable,
+          eq(schema.chatConversationTable.id, id),
+        ),
+      ).toBe(0);
+    });
+
+    it("drops people who leave the workspace and does not restore them", async () => {
+      const f = await fixture();
+      const { id } = await createGroup(f, f.alice, "Launch", f.bob);
+      const sent = (await (
+        await send(f, f.alice, id, "Hello")
+      ).json()) as Message;
+      await leave(f.workspaceId, f.bob.id);
+      expect((await send(f, f.bob, id, "Still here")).status).toBe(403);
+      expect((await list(f, f.alice)).groups[0].members).toMatchObject([
+        { name: "Alice" },
+      ]);
+      await join(f.workspaceId, f.bob.id);
+      await expectNoAccess(f, f.bob, id, sent.id);
+    });
+
+    it("rejects outsiders and unusable input", async () => {
+      const f = await fixture();
+      const create = (body: unknown) =>
+        f.as(f.alice)(`/chat/${f.workspaceId}/groups`, "POST", body);
+      const userIds = [f.bob.id];
+      expect((await create({ name: " ", userIds })).status).toBe(400);
+      expect((await create({ name: "a".repeat(81), userIds })).status).toBe(
+        400,
+      );
+      expect((await create({ name: "a\0", userIds })).status).toBe(400);
+      expect((await create({ name: "Empty", userIds: [] })).status).toBe(400);
+      expect(
+        (await create({ name: "Mixed", userIds: [f.bob.id, f.outsider.id] }))
+          .status,
+      ).toBe(404);
+      // Nothing is left behind by a refused group.
+      expect((await list(f, f.alice)).groups).toEqual([]);
+
+      // Group routes do not work on other kinds of conversation.
+      const { shared } = await list(f, f.alice);
+      expect(
+        (
+          await f.as(f.alice)(
+            `/chat/${f.workspaceId}/groups/${shared.id}`,
+            "PATCH",
+            { name: "Hijacked" },
+          )
+        ).status,
+      ).toBe(404);
+    });
+
+    it("tells only the people concerned", async () => {
+      const f = await fixture();
+      await initializeWebSocketAdapter();
+      const [alice, bob, carol] = [f.alice, f.bob, f.carol].map((user) =>
+        listen(user.id),
+      );
+      const { id } = await createGroup(f, f.alice, "Secret", f.bob);
+      await vi.waitFor(() => expect(bob.accessChanges()).toBe(1));
+      await send(f, f.alice, id, "Private text");
+      await vi.waitFor(() => expect(bob.events()).toHaveLength(1));
+      // The person removed is told too, and then hears nothing more.
+      await removeFromGroup(f, f.alice, id, f.bob);
+      await vi.waitFor(() => expect(bob.accessChanges()).toBe(2));
+      await send(f, f.alice, id, "After");
+      await vi.waitFor(() => expect(alice.events()).toHaveLength(2));
+      expect(bob.events()).toHaveLength(1);
+      expect(carol.raw()).toBe("");
+      expect(bob.raw()).not.toMatch(/Secret|Private/);
+      for (const socket of [alice, bob, carol]) socket.close();
+    });
+  });
+
+  describe("project chat", () => {
+    async function restrict(projectId: string) {
+      await db
+        .update(schema.projectTable)
+        .set({ accessMode: "restricted" })
+        .where(eq(schema.projectTable.id, projectId));
+    }
+    async function addToProject(f: Fixture, projectId: string, user: User) {
+      const response = await f.as(f.alice)(
+        `/project/${projectId}/members/${user.id}`,
+        "PUT",
+      );
+      expect(response.status).toBe(200);
+    }
+
+    it("gives each project one room, for everyone who can access the project", async () => {
+      const f = await fixture();
+      const { project } = await createProjectFixture({
+        workspaceId: f.workspaceId,
+        name: "Website",
+      });
+      const lists = await Promise.all([list(f, f.alice), list(f, f.alice)]);
+      const room = lists[0].projects[0];
+      expect(room).toMatchObject({
+        kind: "project",
+        project: { id: project.id, name: "Website" },
+        canSend: true,
+      });
+      expect(lists[1].projects.map((item) => item.id)).toEqual([room.id]);
+      // Bob is a viewer.
+      expect((await send(f, f.bob, room.id, "Looks good")).status).toBe(200);
+      expect((await history(f, f.carol, room.id)).messages).toHaveLength(1);
+
+      // A public link to the project is not a way in.
+      await db
+        .update(schema.projectTable)
+        .set({ isPublic: true })
+        .where(eq(schema.projectTable.id, project.id));
+      const path = `/chat/${f.workspaceId}/conversations/${room.id}/messages`;
+      expect((await f.as(f.outsider)(path)).status).toBe(403);
+      expect((await f.as(null)(path)).status).toBe(401);
+    });
+
+    it("follows restricted project access as it changes", async () => {
+      const f = await fixture();
+      await initializeWebSocketAdapter();
+      const { project } = await createProjectFixture({
+        workspaceId: f.workspaceId,
+      });
+      await restrict(project.id);
+      const room = (await list(f, f.alice)).projects[0].id;
+      const sent = (await (
+        await send(f, f.alice, room, "Plans")
+      ).json()) as Message;
+      expect((await list(f, f.bob)).projects).toEqual([]);
+      await expectNoAccess(f, f.bob, room, sent.id);
+
+      const [bob, carol] = [f.bob, f.carol].map((user) => listen(user.id));
+      await send(f, f.alice, room, "More plans");
+      // Carol is a workspace admin, who can open every project.
+      await vi.waitFor(() => expect(carol.events()).toHaveLength(1));
+      expect(bob.events()).toHaveLength(0);
+
+      await addToProject(f, project.id, f.bob);
+      expect((await history(f, f.bob, room)).messages).toHaveLength(2);
+      await send(f, f.alice, room, "Welcome");
+      await vi.waitFor(() => expect(bob.events()).toHaveLength(1));
+
+      await f.as(f.alice)(
+        `/project/${project.id}/members/${f.bob.id}`,
+        "DELETE",
+      );
+      await expectNoAccess(f, f.bob, room, sent.id);
+      await send(f, f.alice, room, "Bob left");
+      await vi.waitFor(() => expect(carol.events()).toHaveLength(3));
+      expect(bob.events()).toHaveLength(1);
+      for (const socket of [bob, carol]) socket.close();
+    });
+
+    it("delivers to exactly the members the API lets in", async () => {
+      const f = await fixture();
+      const { project } = await createProjectFixture({
+        workspaceId: f.workspaceId,
+      });
+      await restrict(project.id);
+      await join(f.workspaceId, f.outsider.id, "auditor");
+      await db.insert(schema.workspaceRoleTable).values({
+        workspaceId: f.workspaceId,
+        role: "auditor",
+        permission: JSON.stringify({
+          workspace: ["read"],
+          project: ["read", "access_all"],
+        }),
+      });
+      const people = [f.alice, f.bob, f.carol, f.outsider];
+      const expectMatch = async (...expected: User[]) => {
+        const allowed = [];
+        for (const user of people) {
+          if (await canAccessProject(user.id, project.id))
+            allowed.push(user.id);
+        }
+        expect(allowed).toEqual(expected.map((user) => user.id));
+        expect((await getProjectAudience(project.id)).sort()).toEqual(
+          allowed.sort(),
+        );
+      };
+      await expectMatch(f.alice, f.carol, f.outsider);
+      await addToProject(f, project.id, f.bob);
+      await expectMatch(f.alice, f.bob, f.carol, f.outsider);
+    });
+
+    it("hides archived projects and goes away with a deleted one", async () => {
+      const f = await fixture();
+      const { project } = await createProjectFixture({
+        workspaceId: f.workspaceId,
+      });
+      const room = (await list(f, f.alice)).projects[0].id;
+      await send(f, f.alice, room, "Hello");
+      const archive = (archivedAt: Date | null) =>
+        db
+          .update(schema.projectTable)
+          .set({ archivedAt })
+          .where(eq(schema.projectTable.id, project.id));
+      await archive(new Date());
+      expect((await list(f, f.alice)).projects).toEqual([]);
+      expect((await history(f, f.alice, room)).messages).toHaveLength(1);
+      await archive(null);
+      expect((await list(f, f.alice)).projects).toMatchObject([{ id: room }]);
+
+      await db
+        .delete(schema.projectTable)
+        .where(eq(schema.projectTable.id, project.id));
+      expect((await list(f, f.alice)).projects).toEqual([]);
+      expect(await db.$count(schema.chatMessageTable)).toBe(0);
+    });
   });
 
   describe("files", () => {

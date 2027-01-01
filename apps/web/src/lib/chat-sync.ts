@@ -2,6 +2,7 @@ import type { QueryClient, QueryKey } from "@tanstack/react-query";
 import getChatConversations from "@/fetchers/chat/get-chat-conversations";
 import getChatMessages from "@/fetchers/chat/get-chat-messages";
 import {
+  allConversations,
   type ChatConversation,
   type ChatConversationList,
   type ChatMessage,
@@ -123,6 +124,8 @@ export function updateCachedConversation(
     (list) =>
       list && {
         shared: apply(list.shared),
+        projects: list.projects.map(apply),
+        groups: sortByActivity(list.groups.map(apply)),
         direct: sortByActivity(list.direct.map(apply)),
       },
   );
@@ -169,8 +172,7 @@ export function handleChatMessage(
   const listKey = chatKeys.conversations(userId, workspaceId);
   const list = client.getQueryData<ChatConversationList>(listKey);
   const known =
-    list &&
-    [list.shared, ...list.direct].some((item) => item.id === conversationId);
+    list && allConversations(list).some((item) => item.id === conversationId);
 
   // Patching keeps one room message from making every member refetch.
   if (known) {
@@ -200,8 +202,10 @@ export function catchUpChat(client: QueryClient, userId: string) {
 }
 
 /**
- * Membership may have changed for this user or for a coworker. If this user
- * lost access, drop every cached message and draft from the workspace.
+ * Membership of the workspace, a project, or a group may have changed for this
+ * user or for a coworker. If this user lost the workspace, drop every cached
+ * message and draft from it. Otherwise drop the history of conversations that
+ * are no longer listed.
  */
 export async function refreshChatAccess(
   client: QueryClient,
@@ -211,7 +215,7 @@ export async function refreshChatAccess(
   const queryKey = chatKeys.workspace(userId, workspaceId);
   if (client.getQueryCache().findAll({ queryKey }).length === 0) return;
   try {
-    await client.fetchQuery({
+    const list = await client.fetchQuery({
       queryKey: chatKeys.conversations(userId, workspaceId),
       queryFn: () => getChatConversations(workspaceId),
       staleTime: 0,
@@ -220,6 +224,17 @@ export async function refreshChatAccess(
     void client.invalidateQueries({
       queryKey: [...queryKey, "conversation"],
     });
+    const listed = new Set(allConversations(list).map((item) => item.id));
+    const isUnlisted = (query: { queryKey: QueryKey }) =>
+      !listed.has(String(query.queryKey[4]));
+    const threads = {
+      queryKey: [...queryKey, "thread"],
+      predicate: isUnlisted,
+    };
+    client.removeQueries({ ...threads, type: "inactive" });
+    // An unlisted thread can still be legitimate, such as a direct chat without
+    // messages. Resetting asks the API, which refuses if access is gone.
+    void client.resetQueries({ ...threads, type: "active" });
   } catch (error) {
     if (!isChatAccessError(error)) return;
     useChatStore.getState().clearWorkspace(userId, workspaceId);

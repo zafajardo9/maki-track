@@ -8,6 +8,7 @@ export type ChatConversationList = InferResponseType<
   200
 >;
 export type ChatConversation = ChatConversationList["shared"];
+export type ChatPerson = ChatConversation["members"][number];
 export type ChatMessage = InferResponseType<
   ChatClient["conversations"][":conversationId"]["messages"]["$post"],
   200
@@ -34,6 +35,8 @@ export type ChatThread = {
 
 // Keep in step with CHAT_MESSAGE_MAX_LENGTH in apps/api/src/chat/schema.ts.
 export const CHAT_MESSAGE_MAX_LENGTH = 4000;
+// Keep in step with CHAT_GROUP_NAME_MAX_LENGTH in apps/api/src/chat/schema.ts.
+export const CHAT_GROUP_NAME_MAX_LENGTH = 80;
 export const CHAT_PAGE_SIZE = 50;
 const GROUP_WINDOW_MS = 5 * 60 * 1000;
 
@@ -84,11 +87,30 @@ export function trimThread(thread: ChatThread): ChatThread {
   };
 }
 
+export function allConversations(
+  list: ChatConversationList,
+): ChatConversation[] {
+  return [list.shared, ...list.projects, ...list.groups, ...list.direct];
+}
+
+export function conversationName(
+  conversation: ChatConversation,
+  workspaceName: string,
+): string {
+  return (
+    conversation.peer?.name ??
+    conversation.name ??
+    conversation.project?.name ??
+    workspaceName
+  );
+}
+
+// Brand-new groups have no messages yet and come first, as in the API.
 export function sortByActivity(conversations: ChatConversation[]) {
   const time = (conversation: ChatConversation) =>
     conversation.lastMessageAt
       ? new Date(conversation.lastMessageAt).getTime()
-      : 0;
+      : Number.MAX_SAFE_INTEGER;
   return [...conversations].sort((a, b) => time(b) - time(a));
 }
 

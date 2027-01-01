@@ -2,6 +2,8 @@ import { z } from "../openapi";
 
 // Keep in step with CHAT_MESSAGE_MAX_LENGTH in apps/web/src/lib/chat.ts.
 export const CHAT_MESSAGE_MAX_LENGTH = 4000;
+// Keep in step with CHAT_GROUP_NAME_MAX_LENGTH in apps/web/src/lib/chat.ts.
+export const CHAT_GROUP_NAME_MAX_LENGTH = 80;
 
 export const chatWorkspaceParam = z.object({ workspaceId: z.string() });
 
@@ -14,6 +16,36 @@ export const openDirectConversationBody = z.object({
   userId: z.string().min(1).openapi({
     description: "The coworker to message. Must be a current member.",
   }),
+});
+
+const groupName = z
+  .string()
+  .trim()
+  .min(1, "Group name cannot be empty")
+  .max(
+    CHAT_GROUP_NAME_MAX_LENGTH,
+    `Group name must not exceed ${CHAT_GROUP_NAME_MAX_LENGTH} characters`,
+  )
+  // PostgreSQL text cannot hold NUL.
+  .refine((name) => !name.includes("\0"), "Group name has invalid characters");
+
+const groupUserIds = z
+  .array(z.string().min(1))
+  .min(1, "Choose at least one person")
+  .max(100, "Choose at most 100 people at a time")
+  .openapi({ description: "Coworkers to add. Must be current members." });
+
+export const createChatGroupBody = z.object({
+  name: groupName,
+  userIds: groupUserIds,
+});
+
+export const renameChatGroupBody = z.object({ name: groupName });
+
+export const addChatGroupMembersBody = z.object({ userIds: groupUserIds });
+
+export const chatGroupMemberParam = chatConversationParam.extend({
+  userId: z.string(),
 });
 
 export const listChatMessagesQuery = z

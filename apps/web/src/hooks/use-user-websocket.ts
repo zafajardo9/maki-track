@@ -75,6 +75,10 @@ export function useUserWebSocket() {
             handleChatMessage(queryClient, userId, message as ChatMessageEvent);
             return;
           }
+          if (message.type === "CHAT_ACCESS_CHANGED" && message.workspaceId) {
+            void refreshChatAccess(queryClient, userId, message.workspaceId);
+            return;
+          }
           if (
             message.type === "PROJECT_ACCESS_CHANGED" ||
             message.type === "PROJECT_ACCESS_REVOKED"

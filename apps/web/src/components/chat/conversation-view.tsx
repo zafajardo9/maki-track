@@ -1,5 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, Lock, Users } from "lucide-react";
+import { Link } from "@tanstack/react-router";
+import { ArrowLeft, Lock, Settings2, SquareKanban } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
@@ -8,7 +9,11 @@ import markChatRead from "@/fetchers/chat/mark-chat-read";
 import useSendChatMessage from "@/hooks/mutations/chat/use-send-chat-message";
 import useChatThread from "@/hooks/queries/chat/use-chat-thread";
 import { useHasAttention, useIsOnline } from "@/hooks/use-browser-state";
-import type { ChatConversation, ChatTarget } from "@/lib/chat";
+import {
+  type ChatConversation,
+  type ChatTarget,
+  conversationName,
+} from "@/lib/chat";
 import {
   isChatAccessError,
   setViewedConversation,
@@ -16,8 +21,9 @@ import {
 } from "@/lib/chat-sync";
 import { uploadChatFile } from "@/lib/upload-chat-file";
 import useChatStore, { useChatCompose } from "@/store/chat";
-import { ChatAvatar } from "./chat-avatar";
 import { ChatUnavailable } from "./chat-unavailable";
+import { ConversationIcon } from "./conversation-icon";
+import { GroupDetailsDialog } from "./group-details-dialog";
 import { MessageComposer } from "./message-composer";
 import { MessageList } from "./message-list";
 
@@ -42,9 +48,10 @@ export function ConversationView({
   const isOnline = useIsOnline();
   const hasAttention = useHasAttention();
   const [atBottom, setAtBottom] = useState(true);
+  const [areDetailsOpen, setAreDetailsOpen] = useState(false);
   const markedRef = useRef<string | null>(null);
 
-  const { workspaceId, id: conversationId, peer } = conversation;
+  const { workspaceId, id: conversationId, kind, project } = conversation;
   const target: ChatTarget = { userId, workspaceId, conversationId };
   const thread = useChatThread(target);
   const { draft, outbox } = useChatCompose(target);
@@ -90,10 +97,30 @@ export function ConversationView({
     return <ChatUnavailable onBack={onBack} onOpenShared={onOpenShared} />;
   }
 
-  const name = peer?.name ?? workspaceName;
-  const audience = peer
-    ? t("chat:conversation.directAudience", { name })
-    : t("chat:conversation.sharedAudience");
+  const name = conversationName(conversation, workspaceName);
+  const copy = {
+    shared: {
+      audience: t("chat:conversation.sharedAudience"),
+      empty: t("chat:conversation.sharedEmpty"),
+      composer: t("chat:composer.sharedLabel", { name }),
+    },
+    project: {
+      audience: t("chat:conversation.projectAudience"),
+      empty: t("chat:conversation.projectEmpty"),
+      composer: t("chat:composer.projectLabel", { name }),
+    },
+    group: {
+      audience: t("chat:conversation.groupAudience"),
+      empty: t("chat:conversation.groupEmpty"),
+      composer: t("chat:composer.groupLabel", { name }),
+    },
+    direct: {
+      audience: t("chat:conversation.directAudience", { name }),
+      empty: t("chat:conversation.directEmpty", { name }),
+      composer: t("chat:composer.directLabel", { name }),
+    },
+  }[kind];
+  const isPrivate = kind === "direct" || kind === "group";
 
   return (
     <div className="flex h-full min-h-0 flex-col">
@@ -107,22 +134,43 @@ export function ConversationView({
         >
           <ArrowLeft className="size-4" />
         </Button>
-        {peer ? (
-          <ChatAvatar name={peer.name} image={peer.image} />
-        ) : (
-          <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground">
-            <Users aria-hidden="true" className="size-4" />
-          </span>
-        )}
-        <div className="min-w-0">
+        <ConversationIcon conversation={conversation} />
+        <div className="min-w-0 flex-1">
           <h1 className="truncate text-sm font-semibold">{name}</h1>
           <p className="flex items-start gap-1 text-xs text-muted-foreground">
-            {peer ? (
+            {isPrivate ? (
               <Lock aria-hidden="true" className="mt-0.5 size-3 shrink-0" />
             ) : null}
-            {audience}
+            {copy.audience}
           </p>
         </div>
+        {kind === "group" ? (
+          <Button
+            variant="ghost"
+            size="icon"
+            aria-label={t("chat:group.details")}
+            title={t("chat:group.details")}
+            onClick={() => setAreDetailsOpen(true)}
+          >
+            <Settings2 className="size-4" />
+          </Button>
+        ) : null}
+        {project ? (
+          <Button
+            variant="ghost"
+            size="icon"
+            aria-label={t("chat:conversation.openProject")}
+            title={t("chat:conversation.openProject")}
+            render={
+              <Link
+                to="/dashboard/workspace/$workspaceId/project/$projectId/board"
+                params={{ workspaceId, projectId: project.id }}
+              />
+            }
+          >
+            <SquareKanban className="size-4" />
+          </Button>
+        ) : null}
       </header>
 
       {isOnline ? null : (
@@ -158,11 +206,7 @@ export function ConversationView({
           hasOlder={thread.data?.hasOlder ?? false}
           olderStatus={thread.olderStatus}
           canRetry={conversation.canSend}
-          empty={
-            peer
-              ? t("chat:conversation.directEmpty", { name })
-              : t("chat:conversation.sharedEmpty")
-          }
+          empty={copy.empty}
           onLoadOlder={() => void thread.loadOlder()}
           onRetry={(item) => retry(target, item)}
           onDiscard={(requestId) => discard(target, requestId)}
@@ -181,11 +225,7 @@ export function ConversationView({
 
       {conversation.canSend ? (
         <MessageComposer
-          label={
-            peer
-              ? t("chat:composer.directLabel", { name })
-              : t("chat:composer.sharedLabel", { name })
-          }
+          label={copy.composer}
           value={draft}
           onChange={(value) =>
             updateCompose(target, (current) => ({ ...current, draft: value }))
@@ -198,6 +238,15 @@ export function ConversationView({
           {t("chat:composer.peerLeft", { name })}
         </p>
       )}
+      {kind === "group" ? (
+        <GroupDetailsDialog
+          group={conversation}
+          userId={userId}
+          open={areDetailsOpen}
+          onClose={() => setAreDetailsOpen(false)}
+          onLeft={onOpenShared}
+        />
+      ) : null}
     </div>
   );
 }

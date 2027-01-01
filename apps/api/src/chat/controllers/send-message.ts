@@ -25,6 +25,7 @@ async function sendMessage({
   body: string;
   requestId: string;
 }) {
+  const visible = await visibleConversation(userId, workspaceId);
   const { stored, created } = await db.transaction(async (tx) => {
     // Locking the conversation serializes its sends. Commit order then equals
     // timestamp order, so catching up from a cursor can never skip a message.
@@ -35,12 +36,7 @@ async function sendMessage({
         participantBId: conversation.participantBId,
       })
       .from(conversation)
-      .where(
-        and(
-          eq(conversation.id, conversationId),
-          visibleConversation(userId, workspaceId),
-        ),
-      )
+      .where(and(eq(conversation.id, conversationId), visible))
       .for("update");
     if (!target) throw conversationNotFound();
 

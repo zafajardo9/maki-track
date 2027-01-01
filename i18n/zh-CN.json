@@ -2408,7 +2408,9 @@
 			"tooLong": "{{value}} characters over the limit of {{limit}}",
 			"attach": "Attach files",
 			"placeholder": "Write a message",
-			"uploading": "Uploading. You can send when it finishes."
+			"uploading": "Uploading. You can send when it finishes.",
+			"groupLabel": "Message the group {{name}}",
+			"projectLabel": "Message everyone on {{name}}"
 		},
 		"conversation": {
 			"back": "Back to conversations",
@@ -2432,17 +2434,29 @@
 			"sharedEmpty": "No messages yet. Ask your team a question.",
 			"tryAgain": "Try again",
 			"unavailableDescription": "It may not exist, or you may not have access to it.",
-			"unavailableTitle": "This chat isn't available"
+			"unavailableTitle": "This chat isn't available",
+			"groupAudience": "Only members of this group can read this chat.",
+			"groupEmpty": "No messages yet. Say hello to the group.",
+			"openProject": "Open project",
+			"projectAudience": "Everyone who can open this project can read this chat.",
+			"projectEmpty": "No messages yet. Start a conversation about this project."
 		},
 		"errors": {
-			"openDirect": "Couldn't open the chat. That person may no longer be in this workspace."
+			"openDirect": "Couldn't open the chat. That person may no longer be in this workspace.",
+			"createGroup": "Couldn't create the group. Someone you chose may no longer be in this workspace.",
+			"openProject": "This project's chat isn't available.",
+			"updateGroup": "Couldn't update the group. Try again."
 		},
 		"list": {
 			"directMessages": "Direct messages",
 			"empty": "No direct messages yet.",
 			"label": "Conversations",
 			"newMessage": "New message",
-			"newMessages": "New messages"
+			"newMessages": "New messages",
+			"groups": "Groups",
+			"newGroup": "New group",
+			"noGroups": "No groups yet.",
+			"projects": "Projects"
 		},
 		"members": {
 			"message": "Message {{name}}"
@@ -2455,6 +2469,33 @@
 			"search": "Search coworkers",
 			"title": "New message"
 		},
-		"pageTitle": "Chat"
+		"pageTitle": "Chat",
+		"group": {
+			"add": "Add to group",
+			"addPeople": "Add people",
+			"addPeopleHint": "People you add can read earlier messages.",
+			"description": "Anyone in the group can change its name or members.",
+			"details": "Group details",
+			"everyoneAdded": "Everyone in this workspace is already in the group.",
+			"leave": "Leave",
+			"leaveDescription": "You will no longer be able to read or send messages here. Someone in the group can add you back.",
+			"leaveLastDescription": "You are the last member. Leaving deletes the group and its messages for good.",
+			"leaveTitle": "Leave this group?",
+			"name": "Group name",
+			"people": "Members",
+			"remove": "Remove",
+			"removeDescription": "They will no longer be able to read or send messages here. Their earlier messages stay.",
+			"removePerson": "Remove {{name}}",
+			"removeTitle": "Remove {{name}} from the group?",
+			"rename": "Rename"
+		},
+		"newGroup": {
+			"create": "Create group",
+			"description": "Name the group and choose who is in it. Only members can read the chat.",
+			"title": "New group"
+		},
+		"project": {
+			"open": "Open project chat"
+		}
 	}
 }

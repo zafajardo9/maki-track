@@ -10001,6 +10001,18 @@
 						},
 						"newMessages": {
 							"type": "string"
+						},
+						"projects": {
+							"type": "string"
+						},
+						"groups": {
+							"type": "string"
+						},
+						"noGroups": {
+							"type": "string"
+						},
+						"newGroup": {
+							"type": "string"
 						}
 					},
 					"required": [
@@ -10008,7 +10020,11 @@
 						"directMessages",
 						"empty",
 						"newMessage",
-						"newMessages"
+						"newMessages",
+						"projects",
+						"groups",
+						"noGroups",
+						"newGroup"
 					]
 				},
 				"members": {
@@ -10122,6 +10138,21 @@
 						},
 						"noAccessDescription": {
 							"type": "string"
+						},
+						"groupAudience": {
+							"type": "string"
+						},
+						"projectAudience": {
+							"type": "string"
+						},
+						"groupEmpty": {
+							"type": "string"
+						},
+						"projectEmpty": {
+							"type": "string"
+						},
+						"openProject": {
+							"type": "string"
 						}
 					},
 					"required": [
@@ -10146,7 +10177,12 @@
 						"unavailableDescription",
 						"openShared",
 						"noAccessTitle",
-						"noAccessDescription"
+						"noAccessDescription",
+						"groupAudience",
+						"projectAudience",
+						"groupEmpty",
+						"projectEmpty",
+						"openProject"
 					]
 				},
 				"composer": {
@@ -10194,6 +10230,12 @@
 						},
 						"discard": {
 							"type": "string"
+						},
+						"groupLabel": {
+							"type": "string"
+						},
+						"projectLabel": {
+							"type": "string"
 						}
 					},
 					"required": [
@@ -10210,7 +10252,9 @@
 						"sending",
 						"failed",
 						"retry",
-						"discard"
+						"discard",
+						"groupLabel",
+						"projectLabel"
 					]
 				},
 				"errors": {
@@ -10219,9 +10263,125 @@
 					"properties": {
 						"openDirect": {
 							"type": "string"
+						},
+						"createGroup": {
+							"type": "string"
+						},
+						"updateGroup": {
+							"type": "string"
+						},
+						"openProject": {
+							"type": "string"
 						}
 					},
-					"required": ["openDirect"]
+					"required": [
+						"openDirect",
+						"createGroup",
+						"updateGroup",
+						"openProject"
+					]
+				},
+				"newGroup": {
+					"type": "object",
+					"additionalProperties": false,
+					"properties": {
+						"title": {
+							"type": "string"
+						},
+						"description": {
+							"type": "string"
+						},
+						"create": {
+							"type": "string"
+						}
+					},
+					"required": ["title", "description", "create"]
+				},
+				"group": {
+					"type": "object",
+					"additionalProperties": false,
+					"properties": {
+						"details": {
+							"type": "string"
+						},
+						"description": {
+							"type": "string"
+						},
+						"name": {
+							"type": "string"
+						},
+						"people": {
+							"type": "string"
+						},
+						"addPeople": {
+							"type": "string"
+						},
+						"addPeopleHint": {
+							"type": "string"
+						},
+						"add": {
+							"type": "string"
+						},
+						"everyoneAdded": {
+							"type": "string"
+						},
+						"remove": {
+							"type": "string"
+						},
+						"removePerson": {
+							"type": "string"
+						},
+						"removeTitle": {
+							"type": "string"
+						},
+						"removeDescription": {
+							"type": "string"
+						},
+						"leave": {
+							"type": "string"
+						},
+						"leaveTitle": {
+							"type": "string"
+						},
+						"leaveDescription": {
+							"type": "string"
+						},
+						"leaveLastDescription": {
+							"type": "string"
+						},
+						"rename": {
+							"type": "string"
+						}
+					},
+					"required": [
+						"details",
+						"description",
+						"name",
+						"people",
+						"addPeople",
+						"addPeopleHint",
+						"add",
+						"everyoneAdded",
+						"remove",
+						"removePerson",
+						"removeTitle",
+						"removeDescription",
+						"leave",
+						"leaveTitle",
+						"leaveDescription",
+						"leaveLastDescription",
+						"rename"
+					]
+				},
+				"project": {
+					"type": "object",
+					"additionalProperties": false,
+					"properties": {
+						"open": {
+							"type": "string"
+						}
+					},
+					"required": ["open"]
 				}
 			},
 			"required": [
@@ -10231,7 +10391,10 @@
 				"newMessage",
 				"conversation",
 				"composer",
-				"errors"
+				"errors",
+				"newGroup",
+				"group",
+				"project"
 			]
 		}
 	},

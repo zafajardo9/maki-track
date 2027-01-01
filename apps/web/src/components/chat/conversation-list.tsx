@@ -1,37 +1,37 @@
-import { SquarePen, Users } from "lucide-react";
-import type { ReactNode } from "react";
+import { Plus, SquarePen } from "lucide-react";
+import { type ReactNode, useId } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
-import type { ChatConversation } from "@/lib/chat";
+import {
+  type ChatConversation,
+  type ChatConversationList,
+  conversationName,
+} from "@/lib/chat";
 import { cn } from "@/lib/cn";
-import { ChatAvatar } from "./chat-avatar";
+import { ConversationIcon } from "./conversation-icon";
 
 type ConversationListProps = {
   workspaceName: string;
-  shared: ChatConversation;
-  direct: ChatConversation[];
+  list: ChatConversationList;
   activeId: string | undefined;
   onSelect: (conversation: ChatConversation) => void;
+  onNewGroup: () => void;
   onNewMessage: () => void;
   className?: string;
 };
 
 export function ConversationList({
   workspaceName,
-  shared,
-  direct,
+  list,
   activeId,
   onSelect,
+  onNewGroup,
   onNewMessage,
   className,
 }: ConversationListProps) {
   const { t } = useTranslation();
 
-  const item = (
-    conversation: ChatConversation,
-    name: string,
-    icon: ReactNode,
-  ) => (
+  const item = (conversation: ChatConversation) => (
     <li key={conversation.id}>
       <button
         type="button"
@@ -43,8 +43,10 @@ export function ConversationList({
           conversation.hasUnread && "font-semibold",
         )}
       >
-        {icon}
-        <span className="min-w-0 flex-1 truncate">{name}</span>
+        <ConversationIcon conversation={conversation} className="size-6" />
+        <span className="min-w-0 flex-1 truncate">
+          {conversationName(conversation, workspaceName)}
+        </span>
         {conversation.hasUnread ? (
           <>
             <span
@@ -63,49 +65,81 @@ export function ConversationList({
       aria-label={t("chat:list.label")}
       className={cn("flex min-h-0 flex-col overflow-y-auto p-2", className)}
     >
-      <ul>
-        {item(
-          shared,
-          workspaceName,
-          <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground">
-            <Users aria-hidden="true" className="size-3.5" />
-          </span>,
-        )}
-      </ul>
+      <ul>{item(list.shared)}</ul>
 
-      <div className="mt-3 flex items-center justify-between ps-2">
-        <h2 className="text-xs font-medium text-muted-foreground">
-          {t("chat:list.directMessages")}
-        </h2>
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          aria-label={t("chat:list.newMessage")}
-          title={t("chat:list.newMessage")}
-          onClick={onNewMessage}
-        >
-          <SquarePen className="size-4" />
-        </Button>
-      </div>
-      {direct.length > 0 ? (
-        <ul className="mt-1">
-          {direct.map((conversation) =>
-            item(
-              conversation,
-              conversation.peer?.name ?? "",
-              <ChatAvatar
-                name={conversation.peer?.name ?? ""}
-                image={conversation.peer?.image ?? null}
-                className="size-6"
-              />,
-            ),
-          )}
-        </ul>
-      ) : (
-        <p className="px-2 py-1.5 text-xs text-muted-foreground">
-          {t("chat:list.empty")}
-        </p>
-      )}
+      {list.projects.length > 0 ? (
+        <Section title={t("chat:list.projects")}>
+          {list.projects.map(item)}
+        </Section>
+      ) : null}
+
+      <Section
+        title={t("chat:list.groups")}
+        empty={t("chat:list.noGroups")}
+        action={
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            aria-label={t("chat:list.newGroup")}
+            title={t("chat:list.newGroup")}
+            onClick={onNewGroup}
+          >
+            <Plus className="size-4" />
+          </Button>
+        }
+      >
+        {list.groups.map(item)}
+      </Section>
+
+      <Section
+        title={t("chat:list.directMessages")}
+        empty={t("chat:list.empty")}
+        action={
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            aria-label={t("chat:list.newMessage")}
+            title={t("chat:list.newMessage")}
+            onClick={onNewMessage}
+          >
+            <SquarePen className="size-4" />
+          </Button>
+        }
+      >
+        {list.direct.map(item)}
+      </Section>
     </nav>
+  );
+}
+
+function Section({
+  title,
+  action,
+  empty,
+  children,
+}: {
+  title: string;
+  action?: ReactNode;
+  empty?: string;
+  children: ReactNode[];
+}) {
+  const headingId = useId();
+  return (
+    <section aria-labelledby={headingId} className="mt-3">
+      <div className="flex min-h-7 items-center justify-between ps-2">
+        <h2
+          id={headingId}
+          className="text-xs font-medium text-muted-foreground"
+        >
+          {title}
+        </h2>
+        {action}
+      </div>
+      {children.length > 0 ? (
+        <ul className="mt-1">{children}</ul>
+      ) : (
+        <p className="px-2 py-1.5 text-xs text-muted-foreground">{empty}</p>
+      )}
+    </section>
   );
 }

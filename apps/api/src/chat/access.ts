@@ -1,9 +1,22 @@
-import { and, eq, or, type SQL } from "drizzle-orm";
+import { and, eq, exists, or, type SQL, sql } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import type { Context, Next } from "hono";
 import { HTTPException } from "hono/http-exception";
 import db, { schema } from "../database";
+import {
+  getProjectAudience,
+  projectAccessCondition,
+} from "../utils/project-access";
 
-const { chatConversationTable, workspaceUserTable } = schema;
+const {
+  chatConversationTable,
+  chatMemberTable,
+  projectTable,
+  workspaceUserTable,
+} = schema;
+
+// Aliased so it can sit inside a query that already reads workspace_member.
+const groupMember = alias(workspaceUserTable, "group_member");
 
 /**
  * Chat is readable by current members only. `workspaceAccess` lets instance
@@ -30,20 +43,55 @@ export async function requireChatMember(c: Context, next: Next) {
   return next();
 }
 
+function isGroupMember(userId: string | typeof workspaceUserTable.userId) {
+  return exists(
+    db
+      .select({ one: sql`1` })
+      .from(chatMemberTable)
+      .innerJoin(
+        groupMember,
+        eq(groupMember.id, chatMemberTable.workspaceMemberId),
+      )
+      .where(
+        and(
+          eq(chatMemberTable.conversationId, chatConversationTable.id),
+          eq(groupMember.userId, userId),
+        ),
+      ),
+  );
+}
+
 /**
- * The shared room, or a direct conversation the user takes part in. Every chat
- * query goes through this so that no role or guessed ID opens a private chat.
+ * The shared room, a direct conversation or group the user takes part in, or
+ * the room of a project they can access. Every chat query goes through this so
+ * that no role or guessed ID opens a private chat.
  */
-export function visibleConversation(
+export async function visibleConversation(
   userId: string,
   workspaceId: string,
-): SQL | undefined {
+): Promise<SQL | undefined> {
+  const canAccessProject = await projectAccessCondition(userId);
   return and(
     eq(chatConversationTable.workspaceId, workspaceId),
     or(
       eq(chatConversationTable.kind, "shared"),
       eq(chatConversationTable.participantAId, userId),
       eq(chatConversationTable.participantBId, userId),
+      and(eq(chatConversationTable.kind, "group"), isGroupMember(userId)),
+      and(
+        eq(chatConversationTable.kind, "project"),
+        exists(
+          db
+            .select({ one: sql`1` })
+            .from(projectTable)
+            .where(
+              and(
+                eq(projectTable.id, chatConversationTable.projectId),
+                canAccessProject,
+              ),
+            ),
+        ),
+      ),
     ),
   );
 }
@@ -65,7 +113,7 @@ export async function assertConversationVisible(
     .where(
       and(
         eq(chatConversationTable.id, conversationId),
-        visibleConversation(userId, workspaceId),
+        await visibleConversation(userId, workspaceId),
       ),
     )
     .limit(1);
@@ -77,6 +125,13 @@ export async function assertConversationVisible(
 export async function getConversationAudience(
   conversationId: string,
 ): Promise<string[]> {
+  const [conversation] = await db
+    .select({ projectId: chatConversationTable.projectId })
+    .from(chatConversationTable)
+    .where(eq(chatConversationTable.id, conversationId));
+  if (!conversation) return [];
+  if (conversation.projectId) return getProjectAudience(conversation.projectId);
+
   const rows = await db
     .selectDistinct({ userId: workspaceUserTable.userId })
     .from(chatConversationTable)
@@ -88,6 +143,7 @@ export async function getConversationAudience(
           eq(chatConversationTable.kind, "shared"),
           eq(workspaceUserTable.userId, chatConversationTable.participantAId),
           eq(workspaceUserTable.userId, chatConversationTable.participantBId),
+          isGroupMember(workspaceUserTable.userId),
         ),
       ),
     )

@@ -14,6 +14,7 @@ import MobileProjectNav from "@/components/common/header/mobile-project-nav";
 import ProjectCrumbSelect from "@/components/common/header/project-crumb-select";
 import WorkspaceCrumbSelect from "@/components/common/header/workspace-crumb-select";
 import Layout from "@/components/common/layout";
+import { ProjectChatButton } from "@/components/project/project-chat-button";
 import { ShareProjectDialog } from "@/components/project/share-project-dialog";
 import CreateProjectModal from "@/components/shared/modals/create-project-modal";
 import { Button } from "@/components/ui/button";
@@ -280,6 +281,11 @@ export default function ProjectLayout({
 
           <div className="flex shrink-0 items-center gap-1.5">
             {headerActions}
+
+            <ProjectChatButton
+              workspaceId={workspaceId}
+              projectId={projectId}
+            />
 
             {/* The word carries the meaning the glyph cannot; the header still
                 fits because the view switcher drops its labels below `lg`. */}

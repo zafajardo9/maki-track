@@ -20,6 +20,12 @@ import {
   getConversation,
   getConversations,
 } from "./controllers/get-conversations";
+import {
+  addGroupMembers,
+  createGroup,
+  removeGroupMember,
+  renameGroup,
+} from "./controllers/groups";
 import listMessages from "./controllers/list-messages";
 import markConversationRead from "./controllers/mark-conversation-read";
 import openDirectConversation from "./controllers/open-direct-conversation";
@@ -28,19 +34,24 @@ import {
   chatConversationListSchema,
   chatConversationSchema,
   chatFileSchema,
+  chatGroupMemberRemovedSchema,
   chatMessagePageSchema,
   chatMessageSchema,
   chatReadSchema,
 } from "./response";
 import {
+  addChatGroupMembersBody,
   chatConversationParam,
   chatFileParam,
   chatFileUploadBody,
+  chatGroupMemberParam,
   chatWorkspaceParam,
+  createChatGroupBody,
   finalizeChatFileBody,
   listChatMessagesQuery,
   markChatReadBody,
   openDirectConversationBody,
+  renameChatGroupBody,
   sendChatMessageBody,
 } from "./schema";
 
@@ -64,7 +75,7 @@ const listConversationsRoute = createRoute({
   tags: ["Chat"],
   summary: "List chat conversations",
   description:
-    "Get the workspace's shared room and the caller's own direct conversations. Other people's direct conversations are never included, whatever the caller's role.",
+    "Get the workspace's shared room, the rooms of projects the caller can access, and the caller's own groups and direct conversations. Other people's private conversations are never included, whatever the caller's role.",
   middleware: [...chatMiddleware] as const,
   request: { params: chatWorkspaceParam },
   responses: {
@@ -79,7 +90,7 @@ const getConversationRoute = createRoute({
   path: "/{workspaceId}/conversations/{conversationId}",
   tags: ["Chat"],
   summary: "Get a chat conversation",
-  description: "Get the shared room or one of the caller's direct chats.",
+  description: "Get any conversation the caller can read.",
   middleware: [...chatMiddleware] as const,
   request: { params: chatConversationParam },
   responses: {
@@ -110,6 +121,96 @@ const openDirectConversationRoute = createRoute({
     400: errorResponse("The caller cannot message themselves"),
     403: forbidden,
     404: errorResponse("That person is not a member of the workspace"),
+  },
+});
+
+const createGroupRoute = createRoute({
+  method: "post",
+  operationId: "createChatGroup",
+  path: "/{workspaceId}/groups",
+  tags: ["Chat"],
+  summary: "Create a group chat",
+  description:
+    "Start a named private group with other current members. The caller is always included.",
+  middleware: [...chatMiddleware] as const,
+  request: {
+    params: chatWorkspaceParam,
+    body: {
+      required: true,
+      content: { "application/json": { schema: createChatGroupBody } },
+    },
+  },
+  responses: {
+    200: jsonResponse("The new group", chatConversationSchema),
+    400: errorResponse("Invalid name or list of people"),
+    403: forbidden,
+    404: errorResponse("Someone chosen is not a member of the workspace"),
+  },
+});
+
+const renameGroupRoute = createRoute({
+  method: "patch",
+  operationId: "renameChatGroup",
+  path: "/{workspaceId}/groups/{conversationId}",
+  tags: ["Chat"],
+  summary: "Rename a group chat",
+  description: "Any member of the group can rename it.",
+  middleware: [...chatMiddleware] as const,
+  request: {
+    params: chatConversationParam,
+    body: {
+      required: true,
+      content: { "application/json": { schema: renameChatGroupBody } },
+    },
+  },
+  responses: {
+    200: jsonResponse("The renamed group", chatConversationSchema),
+    400: errorResponse("Invalid name or list of people"),
+    403: forbidden,
+    404: notFound,
+  },
+});
+
+const addGroupMembersRoute = createRoute({
+  method: "post",
+  operationId: "addChatGroupMembers",
+  path: "/{workspaceId}/groups/{conversationId}/members",
+  tags: ["Chat"],
+  summary: "Add people to a group chat",
+  description:
+    "Any member of the group can add current workspace members. They can read its earlier messages.",
+  middleware: [...chatMiddleware] as const,
+  request: {
+    params: chatConversationParam,
+    body: {
+      required: true,
+      content: { "application/json": { schema: addChatGroupMembersBody } },
+    },
+  },
+  responses: {
+    200: jsonResponse("The updated group", chatConversationSchema),
+    400: errorResponse("Invalid name or list of people"),
+    403: forbidden,
+    404: notFound,
+  },
+});
+
+const removeGroupMemberRoute = createRoute({
+  method: "delete",
+  operationId: "removeChatGroupMember",
+  path: "/{workspaceId}/groups/{conversationId}/members/{userId}",
+  tags: ["Chat"],
+  summary: "Remove someone from a group chat",
+  description:
+    "Any member of the group can remove someone, or leave by passing their own ID. The group and its messages are deleted when the last person leaves.",
+  middleware: [...chatMiddleware] as const,
+  request: {
+    params: chatGroupMemberParam,
+  },
+  responses: {
+    200: jsonResponse("Person removed", chatGroupMemberRemovedSchema),
+    403: forbidden,
+    404: notFound,
   },
 });
 
@@ -221,7 +322,7 @@ const downloadFileRoute = createRoute({
   tags: ["Chat"],
   summary: "Download a chat file",
   description:
-    "Download a file shared in the shared room or one of the caller's direct conversations. Image types are served inline, everything else as an attachment.",
+    "Download a file shared in a conversation the caller can read. Image types are served inline, everything else as an attachment.",
   middleware: [...chatMiddleware] as const,
   request: { params: chatFileParam },
   responses: {
@@ -281,6 +382,56 @@ const chat = apiRouter<BaseVariables & { workspaceId: string }>()
       200,
     ),
   )
+  .openapi(createGroupRoute, async (c) =>
+    c.json(
+      await createGroup({
+        userId: c.get("userId"),
+        workspaceId: c.get("workspaceId"),
+        ...c.req.valid("json"),
+      }),
+      200,
+    ),
+  )
+  .openapi(renameGroupRoute, async (c) =>
+    c.json(
+      await renameGroup(
+        {
+          userId: c.get("userId"),
+          workspaceId: c.get("workspaceId"),
+          conversationId: c.req.valid("param").conversationId,
+        },
+        c.req.valid("json").name,
+      ),
+      200,
+    ),
+  )
+  .openapi(addGroupMembersRoute, async (c) =>
+    c.json(
+      await addGroupMembers(
+        {
+          userId: c.get("userId"),
+          workspaceId: c.get("workspaceId"),
+          conversationId: c.req.valid("param").conversationId,
+        },
+        c.req.valid("json").userIds,
+      ),
+      200,
+    ),
+  )
+  .openapi(removeGroupMemberRoute, async (c) => {
+    const { conversationId, userId } = c.req.valid("param");
+    return c.json(
+      await removeGroupMember(
+        {
+          userId: c.get("userId"),
+          workspaceId: c.get("workspaceId"),
+          conversationId,
+        },
+        userId,
+      ),
+      200,
+    );
+  })
   .openapi(listMessagesRoute, async (c) =>
     c.json(
       await listMessages({
